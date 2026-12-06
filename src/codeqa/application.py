@@ -34,13 +34,13 @@ def open_application(
     settings: Settings, repository: Path = Path(), *, transport: httpx.BaseTransport | None = None
 ) -> Iterator[Application]:
     """Create services without connecting to models; close both clients on every exit."""
+    embedding_key = settings.embedding_api_key.get_secret_value()
+    chat_key = settings.chat_api_key.get_secret_value()
     with ExitStack() as stack:
         embedding_http = stack.enter_context(
             httpx.Client(
                 base_url=str(settings.embedding_base_url).rstrip("/") + "/",
-                headers={
-                    "Authorization": f"Bearer {settings.embedding_api_key.get_secret_value()}"
-                },
+                headers={"Authorization": f"Bearer {embedding_key}"} if embedding_key else {},
                 timeout=httpx.Timeout(
                     settings.http_timeout_seconds, connect=min(10, settings.http_timeout_seconds)
                 ),
@@ -51,7 +51,7 @@ def open_application(
         chat_http = stack.enter_context(
             httpx.Client(
                 base_url=str(settings.chat_base_url).rstrip("/") + "/",
-                headers={"Authorization": f"Bearer {settings.chat_api_key.get_secret_value()}"},
+                headers={"Authorization": f"Bearer {chat_key}"} if chat_key else {},
                 timeout=httpx.Timeout(
                     settings.http_timeout_seconds, connect=min(10, settings.http_timeout_seconds)
                 ),

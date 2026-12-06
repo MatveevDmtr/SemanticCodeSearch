@@ -12,6 +12,11 @@ RUN uv sync --frozen --no-dev --all-extras --no-editable
 
 FROM python:3.11-slim AS runtime
 ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+ENV CODEQA_EMBEDDING_BASE_URL=http://127.0.0.1:8081/v1 \
+    CODEQA_EMBEDDING_MODEL=bge-small-en-v1.5 \
+    CODEQA_CHAT_BASE_URL=http://127.0.0.1:8082/v1 \
+    CODEQA_CHAT_MODEL=qwen2.5-coder-1.5b-instruct \
+    CODEQA_INDEX_DIR=/data/index
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends git \
     && rm -rf /var/lib/apt/lists/* \

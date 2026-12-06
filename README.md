@@ -1,5 +1,7 @@
 # SemanticCodeSearch
 
+[![Docker Hub](https://img.shields.io/badge/Docker%20Hub-semantic--code--search-2496ED?logo=docker&logoColor=white)](https://hub.docker.com/r/matveevdmtr/semantic-code-search)
+
 Поиск по Python-репозиторию и ответы на вопросы вроде «где обрабатывается
 тайм-аут запроса?» со ссылками на файл и строки. Поддерживаются AST-разбиение,
 эмбеддинги через HTTP, LanceDB, BM25, точные идентификаторы и инкрементальное
