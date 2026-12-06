@@ -1,0 +1,112 @@
+{
+  "date": "2026-12-06",
+  "dataset": {
+    "dataset": "code-search-net/code_search_net",
+    "revision": "bd0cf261e357a3eb5c8fba490d23ec1a1cd59555",
+    "config": "python",
+    "split": "test",
+    "source_url": "https://huggingface.co/datasets/code-search-net/code_search_net/resolve/bd0cf261e357a3eb5c8fba490d23ec1a1cd59555/python/test-00000-of-00001.parquet",
+    "source_sha256": "3167e79ee7f081d825bf97b96d3a6b2d96428b00f6a98125be943384d8afae5f",
+    "source_bytes": 28744352,
+    "converted_file": "python_test.jsonl.gz",
+    "converted_sha256": "66d7b768a1f06329c346a877cc02f5850a7a6903f5509b8b38aac516e64fa5b9",
+    "converted_bytes": 6415598,
+    "rows": 22176,
+    "candidate_count": 21948,
+    "skipped_rows": 228,
+    "duplicate_queries": 691,
+    "sample_size": 200,
+    "seed": 42
+  },
+  "profile": {
+    "model": "BAAI/bge-small-en-v1.5",
+    "model_alias": "bge-small-en-v1.5",
+    "gguf_sha256": "f0b2fef971e8366438bfd2d9aefea1b0115919389448806d290237f638bae999",
+    "dimensions": 384,
+    "query_prefix": "Represent this sentence for searching relevant passages: ",
+    "embedding_budget": 512,
+    "embedding_budget_estimate": "one token per UTF-8 byte",
+    "embedding_batch_size": 32,
+    "http_timeout_seconds": 120.0,
+    "http_retry_attempts": 3,
+    "renderer": "2:lines=40:tokens=512:maxfile=1048576",
+    "vector_metric": "cosine",
+    "lexical": "BM25 k1=1.2 b=0.75 with Unicode words, snake_case and CamelCase splitting",
+    "hybrid": "RRF k=60 with 4x candidate limit and exact identifiers extracted from the query",
+    "seed": 42,
+    "cutoff": 10
+  },
+  "retrieval_implementation_sha256": {
+    "evaluation/runner.py": "c77fad25afed7885146373ac35a83ed5c1a2a681c6da25d7f7b3b01a98fb085c",
+    "index/representation.py": "47c6d94ec265a51f05042b2ac55ca2bebfbb95c56e38df67d287cc8601fc7e7b",
+    "index/service.py": "c5f408eba0ece23bcbcda26685db6037b299ccc51ba928a3d959e56d4c1f6869",
+    "index/store.py": "bbd54ab7b0be1384eda21b994767d40387a0470ccd426d4cc57ea7d3561ec2d4",
+    "models/budget.py": "4b652dad91bdbe79dc5f50ee53fce92e9689996190f8250bfd45c676462a455f",
+    "models/http.py": "ab3f082fd5a68fd0371aacf849f3ce4cb5ff94c472c09df5d26fdde3a8893829",
+    "parse/python.py": "7d3ba001f44347e0549a4f118e18925c9eab27c53b351bdb3e18090b335d4e24",
+    "search/hybrid.py": "e9da51959c69005fba26fdd40cea6aad34eb33265b2f114020066c7b83e5bdb2",
+    "search/lexical.py": "bb78d6a434d4ccbc4f43a1fa0f9c440f3d1ea7393be675ad7f7354074cfbf003"
+  },
+  "metrics": {
+    "lexical": {
+      "sample_size": 200,
+      "candidate_count": 21948,
+      "seed": 42,
+      "cutoff": 10,
+      "mrr": 0.5866507936507936,
+      "recall": 0.765
+    },
+    "vector": {
+      "sample_size": 200,
+      "candidate_count": 21948,
+      "seed": 42,
+      "cutoff": 10,
+      "mrr": 0.7716289682539682,
+      "recall": 0.905
+    },
+    "hybrid": {
+      "sample_size": 200,
+      "candidate_count": 21948,
+      "seed": 42,
+      "cutoff": 10,
+      "mrr": 0.6070277777777777,
+      "recall": 0.77
+    }
+  },
+  "performance": {
+    "corpus": "deterministic synthetic Python repository",
+    "source_files": 100,
+    "units": 200,
+    "lines": 10300,
+    "changed_files": 1,
+    "repeats": 3,
+    "full_samples": [
+      20.583787291998306,
+      19.23696194600052,
+      18.328455262002535
+    ],
+    "incremental_samples": [
+      0.21535722599946894,
+      0.1978713210010028,
+      0.2928315159988415
+    ],
+    "full_seconds": 19.23696194600052,
+    "incremental_seconds": 0.21535722599946894,
+    "speedup": 89.32582529665365,
+    "embedding_model": "BAAI/bge-small-en-v1.5",
+    "embedding_gguf_sha256": "f0b2fef971e8366438bfd2d9aefea1b0115919389448806d290237f638bae999",
+    "threads": 2
+  },
+  "hardware": {
+    "cpu": "Intel Core i5-11300H",
+    "ram_gib": 15,
+    "gpu_offload": false,
+    "llama_cpp": "b12921 / 08dc1cea9",
+    "python": "3.11.2"
+  },
+  "notes": [
+    "Pilot 200-query sample; no independent validation tuning.",
+    "Synthetic indexing benchmark, one function changed.",
+    "Retrieval quality does not measure the factual accuracy of generated answers."
+  ]
+}

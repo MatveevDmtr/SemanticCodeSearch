@@ -1419,10 +1419,12 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "fastapi" },
+    { name = "filelock" },
     { name = "gitpython" },
     { name = "httpx" },
     { name = "pathspec" },
     { name = "pydantic-settings" },
+    { name = "python-dotenv" },
     { name = "structlog" },
     { name = "typer" },
     { name = "uvicorn" },
@@ -1450,11 +1452,13 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi", specifier = ">=0.115,<1" },
+    { name = "filelock", specifier = ">=3.16,<5" },
     { name = "gitpython", specifier = ">=3.1.44,<4" },
     { name = "httpx", specifier = ">=0.28,<1" },
     { name = "lancedb", marker = "extra == 'index'", specifier = ">=0.20,<1" },
     { name = "pathspec", specifier = ">=0.12,<1" },
     { name = "pydantic-settings", specifier = ">=2.8,<3" },
+    { name = "python-dotenv", specifier = ">=1.0,<2" },
     { name = "streamlit", marker = "extra == 'web'", specifier = ">=1.43,<2" },
     { name = "structlog", specifier = ">=25.1,<26" },
     { name = "typer", specifier = ">=0.15,<1" },

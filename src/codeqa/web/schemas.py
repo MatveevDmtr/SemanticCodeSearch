@@ -11,12 +11,12 @@ QueryText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1
 
 class SearchRequest(BaseModel):
     query: QueryText
-    limit: int = Field(default=5, ge=1, le=50)
+    limit: int = Field(default=5, ge=1, le=50, strict=True)
 
 
 class AskRequest(BaseModel):
     question: QueryText
-    limit: int = Field(default=5, ge=1, le=50)
+    limit: int = Field(default=5, ge=1, le=50, strict=True)
 
 
 class SearchResponse(BaseModel):
@@ -30,5 +30,5 @@ class AskResponse(BaseModel):
 
 
 class HealthResponse(BaseModel):
-    status: Literal["scaffold"] = "scaffold"
+    status: Literal["ready", "unindexed", "unconfigured", "incompatible"]
     version: str

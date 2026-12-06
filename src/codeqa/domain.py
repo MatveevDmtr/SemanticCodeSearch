@@ -53,6 +53,7 @@ class Citation:
 class Answer:
     text: str
     citations: tuple[Citation, ...]
+    snapshot_id: str = ""
 
 
 @dataclass(frozen=True, slots=True)

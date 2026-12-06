@@ -10,10 +10,12 @@ readme = "README.md"
 requires-python = ">=3.11,<3.14"
 dependencies = [
     "fastapi>=0.115,<1",
+    "filelock>=3.16,<5",
     "gitpython>=3.1.44,<4",
     "httpx>=0.28,<1",
     "pathspec>=0.12,<1",
     "pydantic-settings>=2.8,<3",
+    "python-dotenv>=1.0,<2",
     "structlog>=25.1,<26",
     "typer>=0.15,<1",
     "uvicorn>=0.34,<1",
@@ -67,7 +69,5 @@ source = ["codeqa"]
 
 [tool.coverage.report]
 exclude_also = [
-    "raise NotImplementedError",
-    "raise FeatureNotImplementedError",
     "if __name__ == .__main__.:",
 ]

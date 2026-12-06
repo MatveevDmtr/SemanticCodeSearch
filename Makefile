@@ -1,4 +1,4 @@
-.PHONY: install check demo stop api web
+.PHONY: install check demo demo-local stop api web
 
 install:
 	uv sync --locked --all-extras
@@ -8,10 +8,14 @@ check:
 	uv run --locked ruff check .
 	uv run --locked ruff format --check .
 	uv run --locked mypy
-	uv run --locked --extra web pytest
+	uv run --locked --all-extras pytest
 
 demo:
 	docker compose up --build
+
+demo-local:
+	uv run --locked --env-file .env python scripts/local_models.py start all
+	uv run --locked --extra index python scripts/demo.py
 
 stop:
 	docker compose down

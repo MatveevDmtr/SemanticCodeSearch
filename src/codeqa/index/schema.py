@@ -36,6 +36,7 @@ class IndexUpdate:
     records: tuple[IndexedUnit, ...]
     manifest: IndexManifest
     full_rebuild: bool = False
+    expected_snapshot_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

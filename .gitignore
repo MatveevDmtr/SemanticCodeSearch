@@ -13,7 +13,17 @@ private/
 .agents/
 .codex/
 .aws/
-docs/
+# Keep internal plans private; publish the documentation linked from README.
+/docs/*
+!/docs/architecture.md
+!/docs/evaluation.md
+!/docs/model-serving.md
+!/docs/verification.md
+!/docs/roadmap.md
+!/docs/superpowers
+!/docs/experiments/
+/docs/experiments/*
+!/docs/experiments/results.json
 
 # Generated artifacts and model weights.
 .venv/
@@ -29,9 +39,9 @@ htmlcov/
 dist/
 build/
 .codeqa/
-data/
-models/
-results/
+/data/
+/models/
+/results/
 *.gguf
 *.safetensors
 *.log

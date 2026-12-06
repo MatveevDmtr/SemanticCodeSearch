@@ -19,7 +19,7 @@ repos:
         always_run: true
       - id: pytest
         name: Tests and coverage
-        entry: uv run --locked --extra web pytest
+        entry: uv run --locked --all-extras pytest
         language: system
         pass_filenames: false
         always_run: true

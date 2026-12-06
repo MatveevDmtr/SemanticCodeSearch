@@ -1,3 +1,4 @@
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -27,10 +28,12 @@ def test_help_is_available_without_models() -> None:
         ["benchmark", "--base", "HEAD~1", "--target", "HEAD"],
     ],
 )
-def test_unimplemented_commands_fail_explicitly(arguments: list[str]) -> None:
+def test_unconfigured_commands_fail_explicitly(
+    arguments: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
     result = runner.invoke(app, arguments)
     assert result.exit_code == 2
-    assert "not implemented" in result.output
     assert "Traceback" not in result.output
 
 
@@ -47,12 +50,10 @@ def test_serve_uses_requested_address_and_environment_log_level(
     with patch("uvicorn.run") as run_server:
         result = runner.invoke(app, ["serve", "--host", "127.0.0.1", "--port", "8765"])
     assert result.exit_code == 0
-    run_server.assert_called_once_with(
-        "codeqa.web.api:create_app",
-        factory=True,
-        host="127.0.0.1",
-        port=8765,
-        log_config=None,
-        access_log=False,
-    )
+    assert run_server.call_args.kwargs == {
+        "host": "127.0.0.1",
+        "port": 8765,
+        "log_config": None,
+        "access_log": False,
+    }
     assert logging.getLogger().level == logging.DEBUG

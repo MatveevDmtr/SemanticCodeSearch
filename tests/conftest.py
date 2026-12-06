@@ -4,9 +4,6 @@ from collections.abc import Iterator
 from unittest.mock import patch
 
 import pytest
-from fastapi.testclient import TestClient
-
-from codeqa.web.api import create_app
 
 
 @pytest.fixture(autouse=True)
@@ -22,12 +19,6 @@ def isolate_environment(monkeypatch: pytest.MonkeyPatch) -> None:
 def forbid_network() -> Iterator[None]:
     with patch("socket.socket.connect", side_effect=AssertionError("Unexpected network access")):
         yield
-
-
-@pytest.fixture
-def client() -> Iterator[TestClient]:
-    with TestClient(create_app()) as test_client:
-        yield test_client
 
 
 @pytest.fixture

@@ -2,17 +2,20 @@ FROM ghcr.io/astral-sh/uv:0.10.3 AS uv
 
 FROM python:3.11-slim AS builder
 COPY --from=uv /uv /usr/local/bin/uv
-ENV UV_LINK_MODE=copy UV_COMPILE_BYTECODE=1
+ENV UV_LINK_MODE=copy UV_COMPILE_BYTECODE=1 UV_NO_CACHE=1
 WORKDIR /app
-COPY pyproject.toml uv.lock README.md ./
+COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --all-extras --no-install-project
+COPY README.md ./
 COPY src ./src
 RUN uv sync --frozen --no-dev --all-extras --no-editable
 
 FROM python:3.11-slim AS runtime
 ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 WORKDIR /app
-RUN useradd --uid 10001 --create-home codeqa \
+RUN apt-get update && apt-get install -y --no-install-recommends git \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --uid 10001 --create-home codeqa \
     && mkdir /data && chown codeqa:codeqa /data
 COPY --from=builder /app/.venv /app/.venv
 COPY --from=builder /app/src/codeqa/web/streamlit_app.py /app/streamlit_app.py
