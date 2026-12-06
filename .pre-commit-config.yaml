@@ -19,12 +19,12 @@ repos:
         always_run: true
       - id: pytest
         name: Tests and coverage
-        entry: uv run --locked --all-extras pytest
+        entry: uv run --locked --all-extras pytest -m "not slow"
         language: system
         pass_filenames: false
         always_run: true
       - id: codeqa-index
-        name: Update staged source index (future opt-in feature)
+        name: Update staged source index (opt-in)
         entry: uv run --locked codeqa index . --staged
         language: system
         pass_filenames: false

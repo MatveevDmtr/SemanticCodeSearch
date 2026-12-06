@@ -78,3 +78,22 @@ def test_model_failure_does_not_leak_http_payload(runtime: Application) -> None:
         response = client.post("/v1/search", json={"query": "timeout"})
     assert response.status_code == 502
     assert "http://" not in response.text
+
+
+@pytest.mark.parametrize(
+    ("model", "revision", "dimensions"),
+    [("other", "unversioned", 2), ("embed", "other", 2), ("embed", "unversioned", 3)],
+)
+def test_health_detects_incompatible_embeddings_without_calling_the_model(
+    runtime: Application, model: str, revision: str, dimensions: int
+) -> None:
+    units = PythonParser().parse("client.py", "def retry_timeout(): pass\n")
+    runtime.indexer.index_units(units, snapshot_id="integration")
+    runtime.searcher.embedding_model = model
+    runtime.searcher.embedding_revision = revision
+    runtime.searcher.embedding_dimensions = dimensions
+    runtime.embedding_http.close()
+
+    with TestClient(create_app(application=runtime)) as client:
+        assert client.get("/health").json()["status"] == "incompatible"
+        assert client.post("/v1/search", json={"query": "timeout"}).status_code == 409

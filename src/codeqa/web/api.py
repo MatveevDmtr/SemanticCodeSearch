@@ -89,6 +89,8 @@ def create_app(
             return HealthResponse(status="unconfigured", version=__version__)
         try:
             with value.searcher.store.read() as view:
+                if view is not None:
+                    value.searcher.check_compatibility(view.manifest)
                 return HealthResponse(
                     status="ready" if view is not None else "unindexed", version=__version__
                 )

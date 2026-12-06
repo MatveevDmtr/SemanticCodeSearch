@@ -90,11 +90,12 @@ class HybridSearcher:
         with self.store.read() as view:
             if view is None:
                 raise IndexNotFoundError("Build the repository index before searching")
-            self._check_compatibility(view.manifest)
+            self.check_compatibility(view.manifest)
             hits = self._search_view(view, query, limit)
             return SearchResults(hits, view.manifest.snapshot_id)
 
-    def _check_compatibility(self, manifest: IndexManifest) -> None:
+    def check_compatibility(self, manifest: IndexManifest) -> None:
+        """Validate configured embeddings against a pinned index manifest without HTTP."""
         configured = (self.embedding_model, self.embedding_revision, self.embedding_dimensions)
         indexed = (manifest.embedding_model, manifest.embedding_revision, manifest.dimensions)
         if any(

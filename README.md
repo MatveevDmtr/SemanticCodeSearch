@@ -442,6 +442,10 @@ Pytest проверяет AST/границы строк, Git snapshots/rename/de
 symlink и секреты, реальную LanceDB, сбой публикации/конфликт писателей, BM25/RRF,
 ответы HTTP через MockTransport, malformed JSON/векторы, retry, цитаты/бюджеты,
 CLI/API и Streamlit через AppTest. Внешняя сеть блокируется общей mock-фикстурой.
+Настоящие модели разрешены только в отдельно запускаемых интеграционных тестах
+с маркером `slow`; профиль ограничен компактными локальными BGE/Qwen-1.5B.
+В CI такие вызовы запрещены, используются моки и записанные ответы.
+Команды отдельных проверок: [tests/README.md](tests/README.md).
 Порог branch coverage — 70%; измеренные результаты — [docs/verification.md](docs/verification.md).
 GitHub Actions выполняет те же проверки, wheel/sdist и Docker build + smoke.
 

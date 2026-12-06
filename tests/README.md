@@ -15,13 +15,13 @@
 | `evaluation/` | CodeSearchNet, метрики и benchmark индексации |
 | `cli/` | Команды и сквозные сценарии CLI |
 | `web/` | FastAPI, HTTP-клиент веба и Streamlit |
-| `integration/` | Регрессии на границах нескольких компонентов |
+| `integration/` | Регрессии на границах компонентов и отдельная slow-проверка CPU-образа |
 | `scripts/` | Управление процессами моделей, демо и поведение примера с повторами |
 
 Полный запуск:
 
 ```bash
-uv run --locked --all-extras pytest
+uv run --locked --all-extras pytest -m "not slow"
 ```
 
 Отдельный компонент, без общего порога покрытия приложения:
@@ -36,18 +36,24 @@ uv run --locked --all-extras pytest tests/index --no-cov
 
 ## Качество ответов настоящей модели
 
-По умолчанию проверки с маркером `live_model` пропускаются: обычные тесты
-не требуют моделей и блокируют сеть. Для проверки изменений промпта сначала
+Обычные тесты и CI используют `httpx.MockTransport`, моки или заранее записанные
+ответы и блокируют сеть. Все проверки настоящей модели помечены одновременно
+`@pytest.mark.slow`, `@pytest.mark.integration` и `@pytest.mark.live_model`.
+Без `--live-models` они пропускаются даже при выборе `-m slow`.
+Для проверки изменений промпта сначала
 запустите chat API и подготовьте приватный файл настроек, затем выполните:
 
 ```bash
 uv run --locked --all-extras pytest tests/answer/test_answer_quality.py \
-  -m live_model --live-models --live-env-file .env --no-cov
+  -m "slow and integration" --live-models --live-env-file .env --no-cov
 ```
 
-Вместо `.env` можно указать профиль другого совместимого API; для SSH-профиля
-туннель должен быть уже запущен. Флаг `--live-models` разрешает сеть только
-тестам с маркером `live_model`. Остальные тесты сохраняют сетевой запрет.
+Разрешён только компактный локальный профиль BGE-small-en-v1.5 и
+Qwen2.5-Coder-1.5B-Instruct с loopback-адресами. Большие и удалённые модели
+отвергаются до обращения к API; `.env.remote` для этих тестов не используется.
+Параметр `CODEQA_HTTP_TRUST_ENV` должен быть `false`, чтобы исключить прокси окружения.
+В CI флаг `--live-models` запрещён. Сеть разблокируется только для проверок,
+прошедших все ограничения; остальные тесты сохраняют сетевой запрет.
 
 Проверки передают настоящему `AnswerService` два исходных фрагмента, один из
 которых не относится к вопросу. Подменяется только поисковая выдача; ответы
@@ -69,7 +75,7 @@ uv run --locked --all-extras pytest tests/answer/test_answer_quality.py \
 
 ```bash
 uv run --locked --all-extras pytest tests/scripts/test_demo.py \
-  --live-models --live-env-file .env --no-cov
+  -m "slow and integration" --live-models --live-env-file .env --no-cov
 ```
 
 Эти проверки запускают настоящий `scripts/demo.py`: индексацию, поиск и HTTP-генерацию.
@@ -83,3 +89,18 @@ uv run --locked --all-extras pytest tests/scripts/test_demo.py \
 один запрос на исправление ответа и повторно проверяет ссылки. В `answer/` есть тесты
 успешного исправления, повторной ошибки и отказа от ответа; ошибки HTTP не запускают
 этот дополнительный цикл генерации.
+
+## CPU-образ Docker
+
+После сборки образа и запуска локальных BGE/Qwen выполните отдельно:
+
+```bash
+uv run --locked --all-extras pytest tests/integration/test_docker_cpu.py \
+  -m "slow and integration" --live-models --no-cov \
+  --docker-image semantic-code-search:cpu
+```
+
+Проверка предназначена для Linux с доступом к Docker daemon и локальными API
+на портах 8081/8082. Она проверяет отсутствие приватных профилей/ключей,
+индексацию временного Git-репозитория, HTTP-поиск и ответ со ссылкой, а также
+готовность Streamlit. Созданные контейнеры и временный том удаляются после проверки.

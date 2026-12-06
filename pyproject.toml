@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "semantic-code-search"
-version = "0.1.0"
+version = "0.2.0"
 description = "Python repository search and question answering over an OpenAI-compatible API"
 readme = "README.md"
 requires-python = ">=3.11,<3.14"
@@ -62,8 +62,9 @@ plugins = ["pydantic.mypy"]
 testpaths = ["tests"]
 addopts = "--strict-markers --strict-config --cov=codeqa --cov-report=term-missing --cov-fail-under=70"
 markers = [
-    "integration: tests across application boundaries without external services",
-    "live_model: opt-in quality checks against the configured real chat API",
+    "integration: tests across application boundaries; models mocked unless also marked slow",
+    "slow: opt-in integration tests against compact local models",
+    "live_model: real HTTP model calls, requires slow, integration and --live-models",
 ]
 
 [tool.coverage.run]

@@ -21,7 +21,7 @@ jobs:
       - run: uv run --locked ruff check .
       - run: uv run --locked ruff format --check .
       - run: uv run --locked mypy
-      - run: uv run --locked pytest --cov-report=xml
+      - run: uv run --locked pytest -m "not slow" --cov-report=xml
       - run: uv build
       - uses: actions/upload-artifact@v4
         with:

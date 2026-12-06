@@ -74,6 +74,41 @@ BGE должен возвращать 384 конечных числа на вх�
 
 ## Docker Compose
 
+### Готовый CPU-образ 0.2.0
+
+Образ приложения `matveevdmtr/semantic-code-search:0.2.0` предназначен для
+Linux amd64. Репозиторий Docker Hub приватный; требуется доступ к нему:
+
+```bash
+docker login
+docker pull matveevdmtr/semantic-code-search:0.2.0
+```
+
+Без доступа к приватному репозиторию соберите тот же образ из исходников:
+
+```bash
+docker build -t semantic-code-search:cpu .
+```
+
+В образе по умолчанию настроены локальные BGE на `127.0.0.1:8081/v1` и
+Qwen2.5-Coder-1.5B-Instruct на `127.0.0.1:8082/v1`. Веса и inference runtime
+остаются отдельными HTTP-сервисами. После их запуска на Linux запустите API:
+
+```bash
+docker run --rm --network host --volume codeqa-cpu-data:/data \
+  matveevdmtr/semantic-code-search:0.2.0 \
+  codeqa serve --host 127.0.0.1 --port 18000
+```
+
+Для своего локально собранного образа замените имя на `semantic-code-search:cpu`.
+API доступен на `http://127.0.0.1:18000/docs`. Индекс хранится в томе
+`codeqa-cpu-data`, по пути `/data/index`. Репозиторий индексируется отдельной
+CLI-командой с тем же томом и read-only-монтированием исходников, как ниже.
+Приватные `.env`, настройки SSH и ключи в образ не копируются и при этом запуске
+контейнеру не передаются. Ключи локальным API не требуются.
+
+### Все сервисы в Compose
+
 После подготовки весов и `.env`:
 
 ```bash

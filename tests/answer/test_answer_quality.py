@@ -80,10 +80,8 @@ def _search_with_distractor(attempts: int) -> HybridSearcher:
 
 
 @pytest.fixture
-def live_application(live_env_file: Path) -> Iterator[Application]:
-    if not live_env_file.is_file():
-        pytest.fail("Create the private model settings file before enabling live tests")
-    with open_application(Settings(_env_file=live_env_file)) as application:
+def live_application(live_settings: Settings) -> Iterator[Application]:
+    with open_application(live_settings) as application:
         yield application
 
 
@@ -97,6 +95,8 @@ def _ask_live(application: Application, attempts: int, question: str) -> Answer:
 
 
 @pytest.mark.live_model
+@pytest.mark.slow
+@pytest.mark.integration
 @pytest.mark.parametrize(("attempts", "retries"), [(1, 0), (3, 2), (5, 4)])
 def test_live_answer_is_focused_and_explains_retry_limits(
     live_application: Application,
@@ -113,6 +113,8 @@ def test_live_answer_is_focused_and_explains_retry_limits(
 
 
 @pytest.mark.live_model
+@pytest.mark.slow
+@pytest.mark.integration
 def test_live_answer_selects_the_other_function_when_the_question_changes(
     live_application: Application,
 ) -> None:

@@ -69,6 +69,8 @@ def test_example_rejects_invalid_limits_without_making_a_request(
 
 
 @pytest.mark.live_model
+@pytest.mark.slow
+@pytest.mark.integration
 @pytest.mark.parametrize("run", range(1, 4))
 def test_live_demo_returns_a_cited_timeout_answer(live_env_file: Path, run: int) -> None:
     result = subprocess.run(

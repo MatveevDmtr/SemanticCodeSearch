@@ -6,3 +6,11 @@
 !src/**
 **/__pycache__/
 **/*.pyc
+**/.env
+**/.env.*
+**/.ssh/
+**/*.pem
+**/*.key
+**/*.ppk
+**/id_rsa*
+**/id_ed25519*
