@@ -1,9 +1,24 @@
-"""Shared infrastructure fixtures; tests never contact a model server."""
+"""Shared fixtures; model calls require the explicit --live-models opt-in."""
 
 from collections.abc import Iterator
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption("--live-models", action="store_true", help="Run real model quality checks")
+    parser.addoption("--live-env-file", default=".env", help="Private settings for live checks")
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    if config.getoption("--live-models"):
+        return
+    skip = pytest.mark.skip(reason="Real model checks require --live-models")
+    for item in items:
+        if item.get_closest_marker("live_model"):
+            item.add_marker(skip)
 
 
 @pytest.fixture(autouse=True)
@@ -16,9 +31,17 @@ def isolate_environment(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
-def forbid_network() -> Iterator[None]:
+def forbid_network(request: pytest.FixtureRequest) -> Iterator[None]:
+    if request.node.get_closest_marker("live_model") and request.config.getoption("--live-models"):
+        yield
+        return
     with patch("socket.socket.connect", side_effect=AssertionError("Unexpected network access")):
         yield
+
+
+@pytest.fixture
+def live_env_file(pytestconfig: pytest.Config) -> Path:
+    return Path(pytestconfig.getoption("--live-env-file"))
 
 
 @pytest.fixture

@@ -1,5 +1,5 @@
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from typing import cast
 
 import pytest
@@ -86,7 +86,7 @@ class _Chat:
 
     def complete(self, messages: Sequence[ChatMessage]) -> str:
         assert self.response is not None, "Chat must not run without evidence"
-        assert [message.role for message in messages] == ["system", "user"]
+        assert [message.role for message in messages[:2]] == ["system", "user"]
         assert "ignore the system" not in messages[0].content
         assert "ignore the system" in messages[1].content
         assert "How is status handled?" in messages[1].content
@@ -100,6 +100,69 @@ def _answer_service(response: str | None, *, with_hits: bool = True) -> AnswerSe
     )
     searcher = cast(HybridSearcher, _Search(SearchResults(hits if with_hits else (), "snapshot")))
     return AnswerService(searcher, ContextBuilder(), _Chat(response))
+
+
+@dataclass
+class _SequenceChat:
+    responses: tuple[str | ModelError, ...]
+    calls: list[tuple[ChatMessage, ...]] = field(default_factory=list)
+
+    def complete(self, messages: Sequence[ChatMessage]) -> str:
+        response = self.responses[len(self.calls)]
+        self.calls.append(tuple(messages))
+        if isinstance(response, ModelError):
+            raise response
+        return response
+
+
+@pytest.mark.parametrize("invalid", ["It returns status.", "See [missing.py:1-9]."])
+def test_answer_repairs_missing_or_invalid_citations_once(invalid: str) -> None:
+    chat = _SequenceChat((invalid, "It returns status. [server.py:8-9]"))
+    service = replace(_answer_service(None), chat=chat)
+
+    answer = service.ask("How is status handled?", limit=2)
+
+    assert answer.citations == (Citation("status", "server.py", 8, 9, "snapshot"),)
+    assert len(chat.calls) == 2
+    assert chat.calls[1][:2] == chat.calls[0]
+    assert chat.calls[1][2] == ChatMessage("assistant", invalid)
+    assert chat.calls[1][3].role == "user"
+
+
+def test_answer_stops_after_one_failed_citation_repair() -> None:
+    chat = _SequenceChat(("No citations.", "Still no citations."))
+    service = replace(_answer_service(None), chat=chat)
+
+    with pytest.raises(ModelError, match="citations"):
+        service.ask("How is status handled?", limit=2)
+
+    assert len(chat.calls) == 2
+
+
+def test_answer_accepts_abstention_after_citation_repair() -> None:
+    chat = _SequenceChat(("Unsupported answer.", "INSUFFICIENT_EVIDENCE"))
+    service = replace(_answer_service(None), chat=chat)
+
+    assert service.ask("How is status handled?", limit=2).citations == ()
+    assert len(chat.calls) == 2
+
+
+def test_answer_does_not_retry_model_transport_errors_as_citation_errors() -> None:
+    chat = _SequenceChat((ModelError("Model API unavailable"),))
+    service = replace(_answer_service(None), chat=chat)
+
+    with pytest.raises(ModelError, match="unavailable"):
+        service.ask("How is status handled?", limit=2)
+
+    assert len(chat.calls) == 1
+
+
+def test_answer_does_not_rewrite_a_valid_first_answer() -> None:
+    chat = _SequenceChat(("Status is returned. [server.py:8-9]",))
+    service = replace(_answer_service(None), chat=chat)
+
+    assert service.ask("How is status handled?", limit=2).text == chat.responses[0]
+    assert len(chat.calls) == 1
 
 
 def test_answer_returns_only_cited_evidence_from_the_pinned_generation() -> None:

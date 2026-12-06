@@ -1,5 +1,7 @@
 """Full and incremental indexing orchestration."""
 
+import logging
+import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
 from hashlib import sha256
@@ -7,7 +9,7 @@ from time import perf_counter
 from uuid import uuid4
 
 from codeqa.domain import Unit
-from codeqa.errors import IndexCompatibilityError, ModelError, RepositoryError
+from codeqa.errors import IndexCompatibilityError, ModelError, RepositoryError, SourceParseError
 from codeqa.index.git import GitHistory
 from codeqa.index.representation import VERSION, identifiers, to_text
 from codeqa.index.schema import IndexedUnit, IndexManifest, IndexReport, IndexUpdate
@@ -38,6 +40,7 @@ class RepositoryIndexer:
         return (
             f"{VERSION}:lines={self.max_body_lines}:tokens={self.max_embedding_tokens}"
             f":maxfile={self.repository.max_file_bytes}"
+            f":python={sys.version_info.major}.{sys.version_info.minor}"
         )
 
     def _previous(self, repository_id: str) -> tuple[IndexManifest | None, tuple[IndexedUnit, ...]]:
@@ -103,10 +106,20 @@ class RepositoryIndexer:
         if rebuild:
             paths = eligible
         units: list[Unit] = []
+        files_skipped = 0
         for path in sorted(paths):
             source = self.repository.read(path, revision=revision)
             parser = self.python_parser if path.lower().endswith(".py") else self.document_parser
-            units.extend(parser.parse(path, source))
+            try:
+                units.extend(parser.parse(path, source))
+            except SourceParseError as error:
+                files_skipped += 1
+                logging.getLogger(__name__).warning(
+                    "Skipping unparseable source on Python %d.%d: %s",
+                    sys.version_info.major,
+                    sys.version_info.minor,
+                    error,
+                )
         replacements = (old_paths | eligible) if rebuild else (paths | (old_paths - eligible))
         report = self._publish(
             units,
@@ -124,6 +137,7 @@ class RepositoryIndexer:
             report.units_embedded,
             report.units_reused,
             perf_counter() - started,
+            files_skipped=files_skipped,
         )
 
     def index_units(

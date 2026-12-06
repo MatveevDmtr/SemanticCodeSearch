@@ -1,3 +1,4 @@
+import sys
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -144,11 +145,72 @@ def test_staged_index_uses_staged_source_and_preserves_dirty_worktree(
     assert "dirty" in source.read_text(encoding="utf-8")
 
 
-def test_invalid_python_never_replaces_index(indexer: RepositoryIndexer, repository: Repo) -> None:
+@pytest.mark.parametrize(
+    "source",
+    [
+        "def broken(SECRET_CONTENT\n",
+        pytest.param(
+            "class A[T]:\n    pass\n",
+            marks=pytest.mark.skipif(sys.version_info >= (3, 12), reason="Supported grammar"),
+        ),
+    ],
+)
+def test_full_index_skips_unparseable_files_and_reports_safe_warnings(
+    indexer: RepositoryIndexer, repository: Repo, caplog: pytest.LogCaptureFixture, source: str
+) -> None:
+    (indexer.repository.root / "unsupported.py").write_text(source, encoding="utf-8")
+    repository.git.add("-A")
+    repository.index.commit("add unsupported syntax")
+
+    report = indexer.index()
+
+    assert report.files_processed == 2
+    assert report.files_skipped == 1
+    with indexer.store.read() as view:
+        assert view is not None
+        assert {record.unit.qualname for record in view.records()} == {"first", "second"}
+    assert any(record.levelname == "WARNING" for record in caplog.records)
+    assert "unsupported.py" in caplog.text
+    assert "SECRET_CONTENT" not in caplog.text
+
+
+@pytest.mark.parametrize("full", [False, True])
+def test_invalid_python_removes_stale_units_and_can_be_fixed(
+    indexer: RepositoryIndexer, repository: Repo, full: bool
+) -> None:
+    (indexer.repository.root / "helper.py").write_text("def helper(): return 1\n")
+    repository.git.add("-A")
+    repository.index.commit("add healthy file")
     original = indexer.index()
     (indexer.repository.root / "code.py").write_text("def broken(\n", encoding="utf-8")
     repository.git.add("-A")
     repository.index.commit("bad syntax")
+
+    report = indexer.index(full=full)
+
+    assert report.files_skipped == 1
+    with indexer.store.read() as view:
+        assert view is not None
+        assert view.manifest.snapshot_id != original.snapshot_id
+        assert {record.unit.qualname for record in view.records()} == {"helper"}
+
+    (indexer.repository.root / "code.py").write_text("def fixed(): return 2\n")
+    repository.git.add("-A")
+    repository.index.commit("fix syntax")
+
+    assert indexer.index().files_skipped == 0
+    with indexer.store.read() as view:
+        assert view is not None
+        assert {record.unit.qualname for record in view.records()} == {"helper", "fixed"}
+
+
+def test_unreadable_source_still_preserves_the_previous_index(
+    indexer: RepositoryIndexer, repository: Repo
+) -> None:
+    original = indexer.index()
+    (indexer.repository.root / "code.py").write_bytes(b"\xff\xfe\xff")
+    repository.git.add("-A")
+    repository.index.commit("unreadable source")
     with pytest.raises(RepositoryError):
         indexer.index()
     with indexer.store.read() as view:

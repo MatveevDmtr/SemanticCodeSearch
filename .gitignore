@@ -48,3 +48,7 @@ build/
 .DS_Store
 .idea/
 .vscode/
+/scripts/demo-local-repo.sh
+/scripts/demo-remote-repo.sh
+/scripts/demo-pytorch-local.sh
+/scripts/demo-pytorch-remote.sh

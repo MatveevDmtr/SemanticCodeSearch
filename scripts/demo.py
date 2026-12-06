@@ -39,7 +39,8 @@ def main() -> int:
             report = application.indexer.index()
             hits = application.searcher.search("retry on request timeout", limit=2)
             answer = application.answers.ask(
-                "Where is request timeout handled, and how are retries limited?"
+                "Where is the timeout argument passed to urlopen? Include a source citation.",
+                limit=1,
             )
         sys.stdout.write(
             json.dumps(

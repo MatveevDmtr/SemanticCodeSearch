@@ -46,3 +46,4 @@ class IndexReport:
     units_embedded: int
     units_reused: int
     elapsed_seconds: float
+    files_skipped: int = 0

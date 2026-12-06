@@ -9,6 +9,10 @@ class RepositoryError(CodeQAError):
     """Invalid revision, source, or repository."""
 
 
+class SourceParseError(RepositoryError):
+    """A source file cannot be parsed by the running Python interpreter."""
+
+
 class IndexNotFoundError(CodeQAError):
     """No published index exists."""
 

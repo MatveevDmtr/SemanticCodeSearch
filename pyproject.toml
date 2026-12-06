@@ -61,7 +61,10 @@ plugins = ["pydantic.mypy"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "--strict-markers --strict-config --cov=codeqa --cov-report=term-missing --cov-fail-under=70"
-markers = ["integration: tests across application boundaries without external services"]
+markers = [
+    "integration: tests across application boundaries without external services",
+    "live_model: opt-in quality checks against the configured real chat API",
+]
 
 [tool.coverage.run]
 branch = true

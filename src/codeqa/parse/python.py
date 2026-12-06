@@ -9,7 +9,7 @@ from io import StringIO
 from pathlib import PurePosixPath
 
 from codeqa.domain import CallEdge, Unit, UnitKind
-from codeqa.errors import RepositoryError
+from codeqa.errors import SourceParseError
 
 Definition = ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef
 
@@ -55,9 +55,9 @@ def _collect(path: str, source: str, *, track_calls: bool = False) -> tuple[ast.
         collector = _Collector(path, StringIO(source, newline="").readlines(), tree, track_calls)
         collector.visit(tree)
     except SyntaxError as error:
-        raise RepositoryError(f"Invalid Python syntax at {path}:{error.lineno or 1}") from None
+        raise SourceParseError(f"Invalid Python syntax at {path}:{error.lineno or 1}") from None
     except (RecursionError, ValueError):
-        raise RepositoryError(f"Cannot parse Python source at {path}") from None
+        raise SourceParseError(f"Cannot parse Python source at {path}") from None
     return tree, collector
 
 
