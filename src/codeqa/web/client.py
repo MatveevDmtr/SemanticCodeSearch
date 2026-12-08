@@ -7,19 +7,18 @@ from typing import Self, TypeVar
 import httpx
 from pydantic import BaseModel, ValidationError
 
-from codeqa.web.schemas import AskResponse, SearchResponse
+from codeqa.web.error_messages import error_message
+from codeqa.web.schemas import (
+    AskResponse,
+    IndexResponse,
+    ModelProfileId,
+    ProfilesResponse,
+    RepositoryPickerResponse,
+    SearchResponse,
+)
 
 _Response = TypeVar("_Response", bound=BaseModel)
 _DEFAULT_API_URL = "http://127.0.0.1:8000"
-_ERROR_MESSAGES = {
-    400: "Проверьте параметры запроса.",
-    404: "Индекс пока отсутствует. Сначала проиндексируйте репозиторий.",
-    409: "Параметры индекса несовместимы или снимок изменился. Проверьте индекс.",
-    422: "Проверьте параметры запроса.",
-    502: "Модель сейчас недоступна или вернула некорректный ответ.",
-    503: "Сервис пока недоступен. Проверьте настройки API.",
-    504: "Сервис не ответил вовремя.",
-}
 
 
 class APIError(Exception):
@@ -67,27 +66,94 @@ class CodeQAClient:
     ) -> None:
         self._client.__exit__(exc_type, value, traceback)
 
-    def search(self, query: str, *, limit: int = 5) -> SearchResponse:
-        return self._post("v1/search", {"query": query, "limit": limit}, SearchResponse)
+    def profiles(self) -> ProfilesResponse:
+        return self._request("GET", "v1/profiles", None, ProfilesResponse)
 
-    def ask(self, question: str, *, limit: int = 5) -> AskResponse:
-        return self._post("v1/ask", {"question": question, "limit": limit}, AskResponse)
+    def pick_repository(self) -> RepositoryPickerResponse:
+        return self._request(
+            "POST",
+            "v1/repository-picker",
+            None,
+            RepositoryPickerResponse,
+            timeout=httpx.Timeout(None, connect=5),
+        )
 
-    def _post(
-        self, path: str, data: dict[str, object], response_type: type[_Response]
+    def index(self, repository: str, *, profile: ModelProfileId = "local") -> IndexResponse:
+        return self._request(
+            "POST",
+            "v1/index",
+            {"repository": repository, "profile": profile},
+            IndexResponse,
+            timeout=httpx.Timeout(None, connect=5),
+        )
+
+    def search(
+        self,
+        query: str,
+        *,
+        limit: int = 5,
+        repository: str | None = None,
+        profile: ModelProfileId | None = None,
+    ) -> SearchResponse:
+        return self._request(
+            "POST",
+            "v1/search",
+            {
+                "query": query,
+                "limit": limit,
+                **_selection(repository, profile),
+            },
+            SearchResponse,
+        )
+
+    def ask(
+        self,
+        question: str,
+        *,
+        limit: int = 5,
+        repository: str | None = None,
+        profile: ModelProfileId | None = None,
+    ) -> AskResponse:
+        return self._request(
+            "POST",
+            "v1/ask",
+            {
+                "question": question,
+                "limit": limit,
+                **_selection(repository, profile),
+            },
+            AskResponse,
+        )
+
+    def _request(
+        self,
+        method: str,
+        path: str,
+        data: dict[str, object] | None,
+        response_type: type[_Response],
+        *,
+        timeout: httpx.Timeout | None = None,
     ) -> _Response:
         try:
-            response = self._client.post(path, json=data)
+            response = self._client.request(
+                method, path, json=data, timeout=timeout or self._client.timeout
+            )
         except httpx.TimeoutException:
             raise APIError("Сервис не ответил вовремя.") from None
         except httpx.RequestError:
             raise APIError("Подключение к API недоступно. Проверьте, что сервис запущен.") from None
 
         if not response.is_success:
-            raise APIError(
-                _ERROR_MESSAGES.get(response.status_code, "Сервис не смог обработать запрос.")
-            )
+            raise APIError(error_message(response))
         try:
             return response_type.model_validate_json(response.content)
         except ValidationError:
             raise APIError("API вернул ответ в неожиданном формате.") from None
+
+
+def _selection(repository: str | None, profile: ModelProfileId | None) -> dict[str, object]:
+    return {
+        key: value
+        for key, value in {"repository": repository, "profile": profile}.items()
+        if value is not None
+    }

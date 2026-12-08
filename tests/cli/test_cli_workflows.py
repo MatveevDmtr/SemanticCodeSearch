@@ -75,19 +75,19 @@ def repository(tmp_path: Path) -> Path:
 def test_cli_index_search_ask_and_json_output(
     command: Callable[[list[str]], Result], repository: Path
 ) -> None:
-    indexed = command(["index", str(repository)])
+    indexed = command(["index", str(repository), "--json"])
     assert indexed.exit_code == 0, indexed.output
     report = json.loads(indexed.stdout)
     assert report["units_embedded"] == 1
-    searched = command(["search", "retry_timeout", "--limit", "1"])
+    searched = command(["search", "retry_timeout", "--limit", "1", "--json"])
     assert searched.exit_code == 0, searched.output
     results = json.loads(searched.stdout)
     assert results["hits"][0]["unit"]["path"] == "code.py"
     assert results["snapshot_id"] == report["snapshot_id"]
-    answer = command(["ask", "retry_timeout"])
+    answer = command(["ask", "retry_timeout", "--json"])
     assert answer.exit_code == 0, answer.output
     assert json.loads(answer.stdout)["citations"][0]["snapshot_id"] == report["snapshot_id"]
-    noop = command(["index", str(repository)])
+    noop = command(["index", str(repository), "--json"])
     assert json.loads(noop.stdout)["units_embedded"] == 0
     assert json.loads(noop.stdout)["snapshot_id"] == report["snapshot_id"]
 
@@ -106,7 +106,7 @@ def test_cli_reports_missing_index_and_invalid_flags(
 def test_cli_evaluation_isolated_from_user_index(
     command: Callable[[list[str]], Result], repository: Path, tmp_path: Path
 ) -> None:
-    baseline = json.loads(command(["index", str(repository)]).stdout)
+    baseline = json.loads(command(["index", str(repository), "--json"]).stdout)
     dataset = tmp_path / "python_test.jsonl"
     rows = [
         {
@@ -133,7 +133,7 @@ def test_cli_evaluation_isolated_from_user_index(
     assert report["metrics"]["vector"]["sample_size"] == 2
     assert report["metrics"]["vector"]["candidate_count"] == 2
     assert (
-        json.loads(command(["search", "retry_timeout"]).stdout)["snapshot_id"]
+        json.loads(command(["search", "retry_timeout", "--json"]).stdout)["snapshot_id"]
         == baseline["snapshot_id"]
     )
 
@@ -164,3 +164,18 @@ def test_cli_benchmark_measures_revisions(
     assert report["changed_files"] == 1
     assert report["repeats"] == 1
     assert report["full_seconds"] >= 0
+
+
+def test_cli_renders_readable_results_by_default(
+    command: Callable[[list[str]], Result], repository: Path
+) -> None:
+    indexed = command(["index", str(repository)])
+    assert indexed.exit_code == 0, indexed.output
+    assert "Индекс" in indexed.stdout and '"units_embedded"' not in indexed.stdout
+    searched = command(["search", "retry_timeout"])
+    assert searched.exit_code == 0, searched.output
+    assert "code.py:1-2" in searched.stdout and '"hits"' not in searched.stdout
+    answer = command(["ask", "retry_timeout"])
+    assert answer.exit_code == 0, answer.output
+    assert "Evidence" in answer.stdout and "Источники" in answer.stdout
+    assert "code.py:1-2" in answer.stdout and '"citations"' not in answer.stdout

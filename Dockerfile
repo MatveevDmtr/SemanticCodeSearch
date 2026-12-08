@@ -16,14 +16,16 @@ ENV CODEQA_EMBEDDING_BASE_URL=http://127.0.0.1:8081/v1 \
     CODEQA_EMBEDDING_MODEL=bge-small-en-v1.5 \
     CODEQA_CHAT_BASE_URL=http://127.0.0.1:8082/v1 \
     CODEQA_CHAT_MODEL=qwen2.5-coder-1.5b-instruct \
-    CODEQA_INDEX_DIR=/data/index
+    CODEQA_INDEX_DIR=/data/index \
+    CODEQA_REPOSITORY_ROOT=/repositories
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends git \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --uid 10001 --create-home codeqa \
-    && mkdir /data && chown codeqa:codeqa /data
+    && mkdir /data /repositories && chown codeqa:codeqa /data /repositories
 COPY --from=builder /app/.venv /app/.venv
 COPY --from=builder /app/src/codeqa/web/streamlit_app.py /app/streamlit_app.py
+COPY .streamlit/config.toml /app/.streamlit/config.toml
 USER codeqa
 EXPOSE 8000 8501
 CMD ["codeqa", "serve", "--host", "0.0.0.0", "--port", "8000"]

@@ -5,7 +5,7 @@ from pathlib import Path
 
 from git import BadName, GitCommandError, InvalidGitRepositoryError, NoSuchPathError, Repo
 
-from codeqa.errors import RepositoryError
+from codeqa.errors import GitRevisionUnavailableError, NotGitRepositoryError, RepositoryError
 
 
 @dataclass(frozen=True, slots=True)
@@ -23,7 +23,7 @@ class GitHistory:
         try:
             return Repo(self.root, search_parent_directories=False)
         except (InvalidGitRepositoryError, NoSuchPathError):
-            raise RepositoryError("The selected directory is not a Git repository") from None
+            raise NotGitRepositoryError("The selected directory is not a Git repository") from None
 
     def resolve(self, revision: str) -> str:
         if not revision or revision.startswith("-") or "\0" in revision:
@@ -35,7 +35,7 @@ class GitHistory:
             ):
                 return repository.commit(revision).hexsha
         except (GitCommandError, ValueError, BadName):
-            raise RepositoryError("The requested Git commit is unavailable") from None
+            raise GitRevisionUnavailableError("The requested Git commit is unavailable") from None
 
     def changes(self, base: str, target: str) -> ChangeSet:
         """Use name-status diff; represent renames as deletion plus addition.

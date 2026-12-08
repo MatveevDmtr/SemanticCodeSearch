@@ -6,6 +6,10 @@ from typing import Literal
 UnitKind = Literal["function", "method", "class", "module", "document", "config"]
 
 
+def is_markdown(path: str) -> bool:
+    return path.casefold().endswith(".md")
+
+
 @dataclass(frozen=True, slots=True)
 class Unit:
     """A source unit; paths use repository-relative POSIX form, lines are 1-based/inclusive."""
@@ -54,6 +58,22 @@ class Answer:
     text: str
     citations: tuple[Citation, ...]
     snapshot_id: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class SourceExcerpt:
+    """Saved code around a verified citation; start/end describe the visible context."""
+
+    citation: Citation
+    start: int
+    end: int
+    code: str
+
+
+@dataclass(frozen=True, slots=True)
+class AnswerResult:
+    answer: Answer
+    sources: tuple[SourceExcerpt, ...]
 
 
 @dataclass(frozen=True, slots=True)

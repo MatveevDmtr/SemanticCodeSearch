@@ -52,3 +52,4 @@ build/
 /scripts/demo-remote-repo.sh
 /scripts/demo-pytorch-local.sh
 /scripts/demo-pytorch-remote.sh
+/compose.repositories.local.yml

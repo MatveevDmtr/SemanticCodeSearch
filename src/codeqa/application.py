@@ -12,7 +12,7 @@ from codeqa.answer.service import AnswerService
 from codeqa.config import Settings
 from codeqa.index.git import GitHistory
 from codeqa.index.service import RepositoryIndexer
-from codeqa.index.store import LanceIndexStore
+from codeqa.index.store import IndexStore, LanceIndexStore
 from codeqa.models.http import OpenAIChatClient, OpenAIEmbeddingClient
 from codeqa.parse.documents import DocumentParser
 from codeqa.parse.python import PythonParser
@@ -31,7 +31,11 @@ class Application:
 
 @contextmanager
 def open_application(
-    settings: Settings, repository: Path = Path(), *, transport: httpx.BaseTransport | None = None
+    settings: Settings,
+    repository: Path = Path(),
+    *,
+    transport: httpx.BaseTransport | None = None,
+    store: IndexStore | None = None,
 ) -> Iterator[Application]:
     """Create services without connecting to models; close both clients on every exit."""
     embedding_key = settings.embedding_api_key.get_secret_value()
@@ -74,7 +78,7 @@ def open_application(
             retry_attempts=settings.http_retry_attempts,
             extra_body=settings.chat_extra_body,
         )
-        store = LanceIndexStore(settings.index_dir)
+        store = store if store is not None else LanceIndexStore(settings.index_dir)
         indexer = RepositoryIndexer(
             RepositoryReader(repository.resolve(), max_file_bytes=settings.max_file_bytes),
             PythonParser(),

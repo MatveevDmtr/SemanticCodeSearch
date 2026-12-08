@@ -4,6 +4,8 @@
 !README.md
 !src/
 !src/**
+!.streamlit/
+!.streamlit/config.toml
 **/__pycache__/
 **/*.pyc
 **/.env

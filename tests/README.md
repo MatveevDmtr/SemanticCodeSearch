@@ -90,6 +90,16 @@ uv run --locked --all-extras pytest tests/scripts/test_demo.py \
 успешного исправления, повторной ошибки и отказа от ответа; ошибки HTTP не запускают
 этот дополнительный цикл генерации.
 
+## Проверка CLI и веба с локальными моделями
+
+Отдельная проверка нового CLI и выбора репозитория в HTTP API с настоящими
+локальными моделями (удалённый профиль отключён):
+
+```bash
+uv run --locked --all-extras pytest tests/integration/test_local_interfaces.py \
+  -m "slow and integration" --live-models --no-cov
+```
+
 ## CPU-образ Docker
 
 После сборки образа и запуска локальных BGE/Qwen выполните отдельно:

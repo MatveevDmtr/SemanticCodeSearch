@@ -74,7 +74,7 @@ def test_example_rejects_invalid_limits_without_making_a_request(
 @pytest.mark.parametrize("run", range(1, 4))
 def test_live_demo_returns_a_cited_timeout_answer(live_env_file: Path, run: int) -> None:
     result = subprocess.run(
-        [sys.executable, "scripts/demo.py", "--env-file", str(live_env_file.resolve())],
+        [sys.executable, "scripts/demo.py", "--env-file", str(live_env_file.resolve()), "--json"],
         cwd=ROOT,
         capture_output=True,
         text=True,

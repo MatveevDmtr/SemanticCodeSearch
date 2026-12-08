@@ -2,6 +2,7 @@ import json
 import re
 from collections.abc import Iterator
 from pathlib import Path
+from unittest.mock import Mock
 
 import httpx
 import pytest
@@ -67,7 +68,32 @@ def test_search_and_ask_use_published_source_snapshot(runtime: Application) -> N
         assert answer.status_code == 200
         assert answer.json()["answer"]["citations"][0]["start"] == 1
         assert answer.json()["snapshot_id"] == report.snapshot_id
+        source = answer.json()["sources"][0]
+        assert source["code"] == "def retry_timeout():\n    return 'handled'"
+        assert source["start"] == 1 and source["end"] == 2
+        assert source["citation"]["snapshot_id"] == report.snapshot_id
     assert not runtime.embedding_http.is_closed
+
+
+def test_source_preview_remains_pinned_when_index_changes_during_generation(
+    runtime: Application,
+) -> None:
+    original = PythonParser().parse("client.py", "def timeout():\n    return 'old'\n")
+    replacement = PythonParser().parse("client.py", "def timeout():\n    return 'new'\n")
+    report = runtime.indexer.index_units(original, snapshot_id="before")
+
+    def generate(*args: object) -> str:
+        runtime.indexer.index_units(replacement, snapshot_id="after")
+        return "See [client.py:2-2]."
+
+    runtime.answers.chat = Mock(complete=Mock(side_effect=generate))
+    with TestClient(create_app(application=runtime)) as client:
+        response = client.post("/v1/ask", json={"question": "timeout"})
+    assert response.status_code == 200
+    source = response.json()["sources"][0]
+    assert "return 'old'" in source["code"] and "return 'new'" not in source["code"]
+    assert source["citation"]["snapshot_id"] == report.snapshot_id
+    assert response.json()["snapshot_id"] == report.snapshot_id
 
 
 def test_model_failure_does_not_leak_http_payload(runtime: Application) -> None:

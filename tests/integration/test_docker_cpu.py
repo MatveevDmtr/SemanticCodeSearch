@@ -123,7 +123,7 @@ assert not (Path.home() / '.ssh').exists()
             "-qm",
             "demo",
         )
-        report = json.loads(_docker("exec", api, "codeqa", "index", "/tmp/repository"))
+        report = json.loads(_docker("exec", api, "codeqa", "index", "/tmp/repository", "--json"))
         assert report["units_embedded"] == 2 and report["files_skipped"] == 0
         with httpx.Client(base_url=api_url, timeout=180, trust_env=False) as client:
             response = client.post("/v1/search", json={"query": "urlopen timeout", "limit": 1})

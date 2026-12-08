@@ -3,8 +3,9 @@
 import re
 from dataclasses import dataclass, replace
 
-from codeqa.answer.context import ContextBuilder, citation_label
-from codeqa.domain import Answer, Citation
+from codeqa.answer.context import ContextBuilder, citation_label, source_excerpts
+from codeqa.answer.formatting import clean_answer_text
+from codeqa.domain import Answer, AnswerResult, Citation, SearchResults
 from codeqa.errors import ModelError
 from codeqa.models.base import ChatClient, ChatMessage
 from codeqa.search.hybrid import HybridSearcher
@@ -18,6 +19,7 @@ _SYSTEM_PROMPT = (
     "attempts from additional retries (total attempts minus one), and explain the "
     "final failure when asked about retries. Every answer must include supporting "
     "source labels copied exactly from the context. Cite only relevant excerpts. "
+    "Write citations directly, without headings such as 'Support labels'. "
     "If evidence is insufficient, reply exactly INSUFFICIENT_EVIDENCE."
 )
 
@@ -43,7 +45,7 @@ def _grounded_answer(text: str, citations: tuple[Citation, ...], snapshot_id: st
         verified[(path, start, end)] = replace(source, start=start, end=end)
     if not verified:
         raise ModelError("The chat model returned missing or invalid source citations.")
-    return Answer(text, tuple(verified.values()), snapshot_id)
+    return Answer(clean_answer_text(text), tuple(verified.values()), snapshot_id)
 
 
 @dataclass(slots=True)
@@ -54,7 +56,14 @@ class AnswerService:
     context_max_tokens: int = 2048
 
     def ask(self, question: str, *, limit: int = 5) -> Answer:
+        return self.ask_with_sources(question, limit=limit).answer
+
+    def ask_with_sources(self, question: str, *, limit: int = 5) -> AnswerResult:
         results = self.searcher.search(question, limit=limit)
+        answer = self._answer(question, results)
+        return AnswerResult(answer, source_excerpts(results, answer.citations))
+
+    def _answer(self, question: str, results: SearchResults) -> Answer:
         context = self.context_builder.build(results, max_tokens=self.context_max_tokens)
         if not context.citations:
             return Answer(_ABSTENTION, (), results.snapshot_id)

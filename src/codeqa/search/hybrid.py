@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from math import isfinite
 from typing import Literal
 
-from codeqa.domain import SearchHit, SearchResults, Unit
+from codeqa.domain import SearchHit, SearchResults, Unit, is_markdown
 from codeqa.errors import IndexCompatibilityError, IndexNotFoundError, ModelError
 from codeqa.index.schema import IndexManifest
 from codeqa.index.store import IndexReadView, IndexStore
@@ -16,6 +16,11 @@ from codeqa.search.lexical import identifier_tokens
 SearchMode = Literal["hybrid", "vector", "lexical"]
 SearchSource = Literal["vector", "lexical", "identifier"]
 _RRF_K = 60
+
+
+def _prefer_sources(hits: tuple[SearchHit, ...], limit: int) -> tuple[SearchHit, ...]:
+    """Stable partition: preserve relevance within source and Markdown groups."""
+    return tuple(sorted(hits, key=lambda hit: is_markdown(hit.unit.path))[:limit])
 
 
 def _explicit_identifiers(query: str) -> tuple[str, ...]:
@@ -43,7 +48,6 @@ def _fuse(
     vector: tuple[SearchHit, ...],
     lexical: tuple[SearchHit, ...],
     identifiers: tuple[SearchHit, ...],
-    limit: int,
 ) -> tuple[SearchHit, ...]:
     fused: dict[str, _FusedHit] = {}
     rankings: tuple[tuple[SearchSource, tuple[SearchHit, ...]], ...] = (
@@ -65,7 +69,7 @@ def _fuse(
     ranked = sorted(
         fused.values(), key=lambda hit: (-hit.identifier_matches, -hit.score, hit.unit.id)
     )
-    return tuple(SearchHit(hit.unit, hit.score, tuple(hit.sources)) for hit in ranked[:limit])
+    return tuple(SearchHit(hit.unit, hit.score, tuple(hit.sources)) for hit in ranked)
 
 
 @dataclass(slots=True)
@@ -105,8 +109,9 @@ class HybridSearcher:
             raise IndexCompatibilityError("Configured embedding model differs from the index")
 
     def _search_view(self, view: IndexReadView, query: str, limit: int) -> tuple[SearchHit, ...]:
+        candidate_limit = limit * max(1, self.candidate_multiplier)
         if self.mode == "lexical":
-            return view.lexical_search(query, limit)
+            return _prefer_sources(view.lexical_search(query, candidate_limit), limit)
         empty = getattr(view, "is_empty", None)
         if empty is None:
             empty = not view.records()
@@ -127,12 +132,11 @@ class HybridSearcher:
         if len(vector) != view.manifest.dimensions:
             raise IndexCompatibilityError("Query embedding dimensions differ from the index")
         if self.mode == "vector":
-            return view.vector_search(vector, limit)
+            return _prefer_sources(view.vector_search(vector, candidate_limit), limit)
 
-        candidate_limit = limit * max(1, self.candidate_multiplier)
-        return _fuse(
+        candidates = _fuse(
             view.vector_search(vector, candidate_limit),
             view.lexical_search(query, candidate_limit),
             view.identifier_search(_explicit_identifiers(query), candidate_limit),
-            limit,
         )
+        return _prefer_sources(candidates, limit)

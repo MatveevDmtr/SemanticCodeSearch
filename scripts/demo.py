@@ -16,6 +16,7 @@ from codeqa.application import open_application
 from codeqa.config import Settings
 from codeqa.errors import CodeQAError
 from codeqa.logging import configure_logging
+from codeqa.presentation import show_answer, show_index, show_search
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -23,6 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--env-file", type=Path, default=ROOT / ".env")
+    parser.add_argument("--json", action="store_true", help="Emit machine-readable results")
     arguments = parser.parse_args()
     configure_logging()
     try:
@@ -42,14 +44,19 @@ def main() -> int:
                 "Where is the timeout argument passed to urlopen? Include a source citation.",
                 limit=1,
             )
-        sys.stdout.write(
-            json.dumps(
-                {"index": asdict(report), "search": asdict(hits), "answer": asdict(answer)},
-                ensure_ascii=False,
-                indent=2,
+        if arguments.json:
+            sys.stdout.write(
+                json.dumps(
+                    {"index": asdict(report), "search": asdict(hits), "answer": asdict(answer)},
+                    ensure_ascii=False,
+                    indent=2,
+                )
+                + "\n"
             )
-            + "\n"
-        )
+        else:
+            show_index(report)
+            show_search(hits)
+            show_answer(answer)
         return 0
     except (ValidationError, SettingsError):
         logging.error("Set model API settings in the private environment file")

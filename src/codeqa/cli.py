@@ -19,10 +19,12 @@ from codeqa.config import Settings
 from codeqa.errors import CodeQAError
 from codeqa.evaluation.runner import CodeSearchNetReader, IndexingBenchmark, RetrievalEvaluator
 from codeqa.logging import configure_logging
+from codeqa.presentation import show_answer, show_index, show_search
 from codeqa.search.hybrid import SearchMode
 
 app = typer.Typer(no_args_is_help=True, help="Search and explain a Python repository.")
 Limit = Annotated[int, typer.Option(min=1, max=50, help="Number of source units.")]
+JsonOutput = Annotated[bool, typer.Option("--json", help="Emit machine-readable JSON.")]
 
 
 @dataclass(frozen=True)
@@ -95,6 +97,7 @@ def index_repository(
     ] = False,
     staged: Annotated[bool, typer.Option(help="Read staged blobs instead of a commit.")] = False,
     revision: Annotated[str, typer.Option(help="Git commit to index.")] = "HEAD",
+    json_output: JsonOutput = False,
 ) -> None:
     """Create or incrementally update an immutable repository snapshot."""
     if staged and (full or revision != "HEAD"):
@@ -105,7 +108,10 @@ def index_repository(
             if staged
             else runtime.indexer.index(revision=revision, full=full)
         )
-        _output(asdict(report))
+        if json_output:
+            _output(asdict(report))
+        else:
+            show_index(report)
 
 
 @app.command()
@@ -114,19 +120,31 @@ def search(
     query: Annotated[str, typer.Argument()],
     limit: Limit = 5,
     mode: Annotated[Literal["hybrid", "vector", "lexical"], typer.Option()] = "hybrid",
+    json_output: JsonOutput = False,
 ) -> None:
     """Find source units using vector, lexical and exact identifier matches."""
     with _runtime(context) as runtime:
-        _output(asdict(replace(runtime.searcher, mode=mode).search(query, limit=limit)))
+        results = replace(runtime.searcher, mode=mode).search(query, limit=limit)
+        if json_output:
+            _output(asdict(results))
+        else:
+            show_search(results)
 
 
 @app.command()
 def ask(
-    context: typer.Context, question: Annotated[str, typer.Argument()], limit: Limit = 5
+    context: typer.Context,
+    question: Annotated[str, typer.Argument()],
+    limit: Limit = 5,
+    json_output: JsonOutput = False,
 ) -> None:
     """Answer using verified citations from the indexed snapshot."""
     with _runtime(context) as runtime:
-        _output(asdict(runtime.answers.ask(question, limit=limit)))
+        answer = runtime.answers.ask(question, limit=limit)
+        if json_output:
+            _output(asdict(answer))
+        else:
+            show_answer(answer)
 
 
 @app.command()

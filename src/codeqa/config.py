@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     http_trust_env: bool = False
     max_file_bytes: int = Field(default=1024 * 1024, ge=1)
     index_dir: Path = Path(".codeqa/index")
+    repository_root: Path = Path("..")
     top_k: int = Field(default=5, ge=1, le=50)
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
 

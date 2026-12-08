@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from io import StringIO
 
-from codeqa.domain import Citation, SearchResults, Unit
+from codeqa.domain import Citation, SearchResults, SourceExcerpt, Unit
 
 _PATH_ESCAPES = str.maketrans({"%": "%25", "[": "%5B", "]": "%5D", "\r": "%0D", "\n": "%0A"})
 _LINE_ESCAPES = str.maketrans({"\r": r"\r", "\n": r"\n"})
@@ -80,6 +80,31 @@ def _fragments(results: SearchResults) -> list[_Fragment]:
                 continue
         fragments.append(_Fragment(unit.path, unit.start, lines, [(rank, unit)]))
     return sorted(fragments, key=lambda fragment: fragment.best_hit[0])
+
+
+def source_excerpts(
+    results: SearchResults, citations: tuple[Citation, ...], *, context_lines: int = 5
+) -> tuple[SourceExcerpt, ...]:
+    """Keep the cited span and nearby indexed lines, without rereading the repository."""
+    fragments = _fragments(results)
+    sources = []
+    for citation in citations:
+        fragment = next(
+            (
+                item
+                for item in fragments
+                if item.path == citation.path
+                and item.start <= citation.start <= citation.end < item.start + len(item.lines)
+            ),
+            None,
+        )
+        if fragment is None or citation.snapshot_id != results.snapshot_id:
+            raise ValueError("Citation is not part of the retrieved source snapshot")
+        start = max(fragment.start, citation.start - context_lines)
+        end = min(fragment.start + len(fragment.lines) - 1, citation.end + context_lines)
+        code = "\n".join(fragment.lines[start - fragment.start : end - fragment.start + 1])
+        sources.append(SourceExcerpt(citation, start, end, code))
+    return tuple(sources)
 
 
 class ContextBuilder:

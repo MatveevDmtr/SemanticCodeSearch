@@ -16,6 +16,7 @@ dependencies = [
     "pathspec>=0.12,<1",
     "pydantic-settings>=2.8,<3",
     "python-dotenv>=1.0,<2",
+    "rich>=14,<16",
     "structlog>=25.1,<26",
     "typer>=0.15,<1",
     "uvicorn>=0.34,<1",
@@ -23,7 +24,7 @@ dependencies = [
 
 [project.optional-dependencies]
 index = ["lancedb>=0.20,<1"]
-web = ["streamlit>=1.43,<2"]
+web = ["streamlit>=1.46,<2"]
 
 [dependency-groups]
 dev = [
@@ -51,6 +52,10 @@ select = ["E", "F", "I", "UP", "B", "SIM", "RUF", "T20"]
 
 [tool.ruff.lint.per-file-ignores]
 "src/codeqa/web/streamlit_app.py" = ["RUF001"] # Intentional Russian UI text.
+"src/codeqa/web/error_messages.py" = ["RUF001"] # Intentional Russian UI messages.
+"src/codeqa/web/help.py" = ["RUF001"] # Intentional Russian help text.
+"tests/web/test_web.py" = ["RUF001"] # Assertions against Russian UI text.
+"tests/web/test_help.py" = ["RUF001"] # Assertions against Russian help text.
 
 [tool.mypy]
 python_version = "3.11"

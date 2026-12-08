@@ -175,6 +175,33 @@ def test_answer_returns_only_cited_evidence_from_the_pinned_generation() -> None
 
 
 @pytest.mark.parametrize(
+    "heading",
+    [
+        "Support label:",
+        "Supporting labels:",
+        "**Supporting labels:**",
+        "Support lable:",
+        "Supporting source label:",
+        "- Supporting source label:",
+    ],
+)
+def test_answer_omits_service_label_heading_but_keeps_citations(heading: str) -> None:
+    answer = _answer_service(f"It returns status.\n\n{heading} [server.py:8-9]").ask(
+        "How is status handled?", limit=2
+    )
+    assert answer.text == "It returns status."
+    assert answer.citations == (Citation("status", "server.py", 8, 9, "snapshot"),)
+
+
+def test_answer_omits_inline_service_label_but_keeps_source_metadata() -> None:
+    answer = _answer_service("It returns status. Supporting source label: [server.py:8-9].").ask(
+        "How is status handled?", limit=2
+    )
+    assert answer.text == "It returns status."
+    assert answer.citations == (Citation("status", "server.py", 8, 9, "snapshot"),)
+
+
+@pytest.mark.parametrize(
     "text", ["It returns that.", "[server.py:8-11]", "[server.py:8-9] [missing.py:1-3]"]
 )
 def test_answer_rejects_unknown_or_missing_citations(text: str) -> None:
