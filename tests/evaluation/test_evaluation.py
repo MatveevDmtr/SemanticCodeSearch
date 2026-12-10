@@ -149,6 +149,9 @@ def test_evaluation_calculates_cutoff_metrics_with_unique_relevant_ids() -> None
     )
     assert metrics.mrr == pytest.approx((0.5 + 1) / 3)
     assert metrics.recall == pytest.approx((0.5 + 1) / 3)
+    assert metrics.precision == pytest.approx(2 / 9)
+    assert metrics.hit_rate == pytest.approx(2 / 3)
+    assert metrics.map == pytest.approx((0.25 + 1) / 3)
     assert [ranking.first_relevant_rank for ranking in metrics.rankings] == [2, 1, None]
     assert metrics.rankings[0].top_ids == ("c", "a", "a")
 
@@ -188,16 +191,40 @@ def test_benchmark_pins_revisions_and_measures_independent_updates(
         GitHistory(root),
         dimensions=2,
     )
-    clock = iter((0.0, 8.0, 10.0, 12.0, 20.0, 22.0, 24.0, 27.0, 30.0, 35.0, 36.0, 37.0))
+    clock = iter(
+        (
+            0.0,
+            8.0,
+            10.0,
+            12.0,
+            13.0,
+            13.5,
+            20.0,
+            22.0,
+            24.0,
+            27.0,
+            28.0,
+            28.5,
+            30.0,
+            35.0,
+            36.0,
+            37.0,
+            38.0,
+            38.5,
+        )
+    )
     monkeypatch.setattr("codeqa.evaluation.runner.perf_counter", clock.__next__)
 
     result = IndexingBenchmark(indexer).run("HEAD~1", "HEAD")
 
     assert (result.base_commit, result.target_commit) == (base, target)
-    assert result.full_samples == (8.0, 2.0, 5.0)
-    assert result.incremental_samples == (2.0, 3.0, 1.0)
+    assert result.full_samples == (8.0, 3.0, 5.0)
+    assert result.incremental_samples == (2.0, 2.0, 1.0)
     assert (result.full_seconds, result.incremental_seconds) == (5.0, 2.0)
     assert (result.changed_files, result.repeats) == (4, 3)
+    assert result.noop_samples == (0.5, 0.5, 0.5)
+    assert result.speedup == 2.5 and result.max_vector_difference == 0
+    assert result.full_index_bytes > 0 and result.incremental_index_bytes > 0
     assert all(
         partial.units_embedded < full.units_embedded
         for partial, full in zip(result.incremental_reports, result.full_reports, strict=True)

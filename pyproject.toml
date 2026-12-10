@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "semantic-code-search"
-version = "0.2.0"
+version = "0.2.1"
 description = "Python repository search and question answering over an OpenAI-compatible API"
 readme = "README.md"
 requires-python = ">=3.11,<3.14"

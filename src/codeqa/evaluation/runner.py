@@ -6,6 +6,7 @@ import ast
 import gzip
 import hashlib
 import json
+import logging
 import random
 import re
 from dataclasses import dataclass, replace
@@ -17,10 +18,18 @@ from typing import TYPE_CHECKING
 
 from codeqa.domain import Unit
 from codeqa.errors import IndexCompatibilityError
-from codeqa.index.schema import IndexReport
+from codeqa.evaluation.metrics import (
+    LatencySummary,
+    bootstrap_interval,
+    latency_summary,
+    score_ranking,
+)
+from codeqa.index.schema import IndexedUnit, IndexReport
 from codeqa.index.store import IndexStore, LanceIndexStore
 from codeqa.parse.python import definition_signature
 from codeqa.search.hybrid import HybridSearcher
+
+LOG = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
     from codeqa.index.service import RepositoryIndexer
@@ -50,6 +59,7 @@ class EvaluationRanking:
     relevant_ids: tuple[str, ...]
     top_ids: tuple[str, ...]
     first_relevant_rank: int | None
+    elapsed_seconds: float = 0.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,6 +71,14 @@ class RetrievalMetrics:
     mrr: float
     recall: float
     rankings: tuple[EvaluationRanking, ...] = ()
+    precision: float = 0.0
+    hit_rate: float = 0.0
+    map: float = 0.0
+    ndcg: float = 0.0
+    mrr_ci95: tuple[float, float] = (0.0, 0.0)
+    recall_ci95: tuple[float, float] = (0.0, 0.0)
+    ndcg_ci95: tuple[float, float] = (0.0, 0.0)
+    latency: LatencySummary | None = None
 
 
 _SPLITS = re.compile(r"(?:^|[_.-])(train|valid|validation|test)(?=[_.-]|$)", re.IGNORECASE)
@@ -218,13 +236,14 @@ class RetrievalEvaluator:
         known_ids = {unit.id for unit in dataset.corpus}
         snapshot_id: str | None = None
         rankings: list[EvaluationRanking] = []
-        recalls: list[float] = []
-        reciprocal_ranks: list[float] = []
+        scores = []
         for example in dataset.examples:
             relevant = set(example.relevant_ids)
             if not relevant or not relevant.issubset(known_ids):
                 raise ValueError("Each query must have relevant IDs in the candidate corpus.")
+            started = perf_counter()
             results = self.searcher.search(example.query, limit=cutoff)
+            elapsed = perf_counter() - started
             top_ids = tuple(hit.unit.id for hit in results.hits[:cutoff])
             if snapshot_id is None:
                 snapshot_id = results.snapshot_id
@@ -233,17 +252,26 @@ class RetrievalEvaluator:
                     "Evaluation must use one index of the candidate corpus."
                 )
             rank = next((i for i, unit_id in enumerate(top_ids, 1) if unit_id in relevant), None)
-            reciprocal_ranks.append(1 / rank if rank is not None else 0.0)
-            recalls.append(len(relevant.intersection(top_ids)) / len(relevant))
-            rankings.append(EvaluationRanking(example.query, example.relevant_ids, top_ids, rank))
+            scores.append(score_ranking(top_ids, example.relevant_ids, cutoff=cutoff))
+            rankings.append(
+                EvaluationRanking(example.query, example.relevant_ids, top_ids, rank, elapsed)
+            )
         return RetrievalMetrics(
             len(dataset.examples),
             len(dataset.corpus),
             dataset.seed,
             cutoff,
-            mean(reciprocal_ranks),
-            mean(recalls),
+            mean(item.mrr for item in scores),
+            mean(item.recall for item in scores),
             tuple(rankings),
+            precision=mean(item.precision for item in scores),
+            hit_rate=mean(item.hit_rate for item in scores),
+            map=mean(item.average_precision for item in scores),
+            ndcg=mean(item.ndcg for item in scores),
+            mrr_ci95=bootstrap_interval([item.mrr for item in scores], seed=dataset.seed),
+            recall_ci95=bootstrap_interval([item.recall for item in scores], seed=dataset.seed),
+            ndcg_ci95=bootstrap_interval([item.ndcg for item in scores], seed=dataset.seed),
+            latency=latency_summary([item.elapsed_seconds for item in rankings]),
         )
 
 
@@ -259,16 +287,51 @@ class TimingResult:
     target_commit: str = ""
     full_reports: tuple[IndexReport, ...] = ()
     incremental_reports: tuple[IndexReport, ...] = ()
+    noop_samples: tuple[float, ...] = ()
+    noop_seconds: float = 0.0
+    full_p95_seconds: float = 0.0
+    incremental_p95_seconds: float = 0.0
+    speedup: float = 0.0
+    full_units_per_second: float = 0.0
+    embedding_reuse_ratio: float | None = None
+    full_index_bytes: int = 0
+    incremental_index_bytes: int = 0
+    max_vector_difference: float = 0.0
 
 
-def _record_hashes(store: IndexStore) -> dict[str, tuple[Unit, str, str]]:
+def _records(store: IndexStore) -> dict[str, IndexedUnit]:
     with store.read() as view:
         if view is None:
             raise IndexCompatibilityError("The benchmark run did not publish an index.")
-        return {
-            record.unit.id: (record.unit, record.content_hash, record.representation_hash)
-            for record in view.records()
-        }
+        return {record.unit.id: record for record in view.records()}
+
+
+def _verify_equivalence(full: IndexStore, partial: IndexStore) -> float:
+    left, right = _records(full), _records(partial)
+    if left.keys() != right.keys():
+        raise IndexCompatibilityError("Full and incremental unit IDs differ")
+    difference = 0.0
+    for identifier, record in left.items():
+        other = right[identifier]
+        if (record.unit, record.content_hash, record.representation_hash) != (
+            other.unit,
+            other.content_hash,
+            other.representation_hash,
+        ):
+            raise IndexCompatibilityError("Full and incremental units or hashes differ")
+        difference = max(
+            difference,
+            max(
+                (abs(a - b) for a, b in zip(record.vector, other.vector, strict=True)), default=0.0
+            ),
+        )
+    if difference > 1e-6:
+        raise IndexCompatibilityError("Full and incremental embedding vectors differ")
+    return difference
+
+
+def _directory_bytes(directory: Path) -> int:
+    return sum(file.stat().st_size for file in directory.rglob("*") if file.is_file())
 
 
 @dataclass(slots=True)
@@ -287,25 +350,52 @@ class IndexingBenchmark:
         incremental_seconds: list[float] = []
         full_reports: list[IndexReport] = []
         incremental_reports: list[IndexReport] = []
+        noop_seconds: list[float] = []
+        full_sizes: list[int] = []
+        incremental_sizes: list[int] = []
+        max_difference = 0.0
         with TemporaryDirectory(prefix="codeqa-benchmark-") as directory:
             for repeat in range(repeats):
+                LOG.info("Indexing benchmark repeat %d/%d", repeat + 1, repeats)
                 full_store = LanceIndexStore(Path(directory) / f"full-{repeat}")
                 partial_store = LanceIndexStore(Path(directory) / f"incremental-{repeat}")
                 full = replace(self.indexer, store=full_store)
                 partial = replace(self.indexer, store=partial_store)
                 partial.index(revision=base, full=True)
 
-                start = perf_counter()
-                full_reports.append(full.index(revision=target, full=True))
-                full_seconds.append(perf_counter() - start)
-                start = perf_counter()
-                incremental_reports.append(partial.index(revision=target))
-                incremental_seconds.append(perf_counter() - start)
-
-                if _record_hashes(full_store) != _record_hashes(partial_store):
-                    raise IndexCompatibilityError(
-                        "Full and incremental indexing produced different units or hashes."
+                # Alternate the measured order to reduce a consistent warm-cache advantage.
+                operations: tuple[tuple[RepositoryIndexer, bool], ...] = (
+                    (full, True),
+                    (partial, False),
+                )
+                if repeat % 2:
+                    operations = tuple(reversed(operations))
+                for operation, is_full in operations:
+                    start = perf_counter()
+                    report = operation.index(revision=target, full=is_full)
+                    elapsed = perf_counter() - start
+                    LOG.info(
+                        "%s index: %.3fs, %d new vectors, %d reused",
+                        "Full" if is_full else "Incremental",
+                        elapsed,
+                        report.units_embedded,
+                        report.units_reused,
                     )
+                    if is_full:
+                        full_reports.append(report)
+                        full_seconds.append(elapsed)
+                    else:
+                        incremental_reports.append(report)
+                        incremental_seconds.append(elapsed)
+                max_difference = max(max_difference, _verify_equivalence(full_store, partial_store))
+                start = perf_counter()
+                noop = partial.index(revision=target)
+                noop_seconds.append(perf_counter() - start)
+                if noop.units_embedded or noop.files_processed:
+                    raise IndexCompatibilityError("Repeated HEAD indexing must not redo work")
+                full_sizes.append(_directory_bytes(full_store.directory))
+                incremental_sizes.append(_directory_bytes(partial_store.directory))
+        total_units = sum(item.units_embedded + item.units_reused for item in incremental_reports)
         return TimingResult(
             full_seconds=median(full_seconds),
             incremental_seconds=median(incremental_seconds),
@@ -317,4 +407,21 @@ class IndexingBenchmark:
             target_commit=target,
             full_reports=tuple(full_reports),
             incremental_reports=tuple(incremental_reports),
+            noop_samples=tuple(noop_seconds),
+            noop_seconds=median(noop_seconds),
+            full_p95_seconds=latency_summary(full_seconds).p95_seconds,
+            incremental_p95_seconds=latency_summary(incremental_seconds).p95_seconds,
+            speedup=median(full_seconds) / median(incremental_seconds),
+            full_units_per_second=(
+                sum(item.units_embedded + item.units_reused for item in full_reports)
+                / sum(full_seconds)
+            ),
+            embedding_reuse_ratio=(
+                sum(item.units_reused for item in incremental_reports) / total_units
+                if total_units
+                else None
+            ),
+            full_index_bytes=int(median(full_sizes)),
+            incremental_index_bytes=int(median(incremental_sizes)),
+            max_vector_difference=max_difference,
         )
