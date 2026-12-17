@@ -2,8 +2,11 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+import httpx
 import pytest
 
+from codeqa.application import open_application
+from codeqa.config import Settings
 from codeqa.domain import Unit
 from codeqa.errors import IndexCompatibilityError, IndexNotFoundError, ModelError
 from codeqa.index.schema import IndexedUnit, IndexManifest, IndexUpdate
@@ -51,6 +54,65 @@ def test_search_rejects_invalid_input(store: LanceIndexStore, query: str, limit:
 def test_search_requires_a_published_index(store: LanceIndexStore) -> None:
     with pytest.raises(IndexNotFoundError):
         HybridSearcher(store, Embeddings("unused")).search("function")
+
+
+def test_translated_semantic_query_preserves_original_identifier_priority(
+    store: LanceIndexStore,
+) -> None:
+    named = entry("check_answer", "Проверка ответа", (0.0, 1.0))
+    semantic = entry("other", "Check open-ended answers", (1.0, 0.0))
+    publish(store, (semantic, named))
+
+    class BudgetedEmbeddings(Embeddings):
+        max_tokens = 512
+
+    searcher = HybridSearcher(
+        store,
+        BudgetedEmbeddings("Where are open-ended answers checked?"),
+        query_translator=lambda query: "Where are open-ended answers checked?",
+    )
+
+    result = searcher.search("Где вызывается `check_answer`?", limit=2)
+
+    assert result.hits[0].unit.id == named.unit.id
+    assert "identifier" in result.hits[0].sources
+    assert result.hits[1].unit.id == semantic.unit.id
+
+
+def test_application_translates_before_embedding_a_russian_question(
+    store: LanceIndexStore, tmp_path: Path
+) -> None:
+    import json
+
+    publish(
+        store,
+        (
+            entry("checker", "Check open-ended answers", (1.0, 0.0)),
+            entry("unrelated", "Select questions", (0.0, 1.0)),
+        ),
+    )
+    translated = "Where are open-ended answers checked?"
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        data = json.loads(request.content)
+        if request.url.path.endswith("/embeddings"):
+            vector = [1, 0] if data["input"] == [translated] else [0, 1]
+            return httpx.Response(200, json={"data": [{"index": 0, "embedding": vector}]})
+        return httpx.Response(200, json={"choices": [{"message": {"content": translated}}]})
+
+    settings = Settings(
+        _env_file=None,
+        embedding_base_url="http://embedding.test/v1",
+        embedding_model="model",
+        embedding_revision="1",
+        embedding_dimensions=2,
+        chat_base_url="http://chat.test/v1",
+        chat_model="chat",
+        index_dir=tmp_path,
+    )
+    with open_application(settings, store=store, transport=httpx.MockTransport(respond)) as app:
+        result = app.searcher.search("Как проверяются развёрнутые ответы?", limit=1)
+    assert result.hits[0].unit.qualname == "checker"
 
 
 def test_search_handles_empty_index_without_embedding(store: LanceIndexStore) -> None:

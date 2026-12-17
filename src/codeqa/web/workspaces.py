@@ -25,7 +25,14 @@ from codeqa.index.store import IndexStore, LanceIndexStore
 from codeqa.web.native_picker import choose_directory
 from codeqa.web.schemas import ModelProfile, ModelProfileId
 
-_CHAT_FIELDS = {"chat_base_url", "chat_model", "chat_api_key", "chat_max_tokens", "chat_extra_body"}
+_CHAT_FIELDS = {
+    "chat_base_url",
+    "chat_model",
+    "chat_api_key",
+    "chat_max_tokens",
+    "chat_extra_body",
+    "context_max_tokens",
+}
 _LABELS: dict[ModelProfileId, str] = {
     "local": "Qwen2.5 — локально",
     "remote": "Qwen-27B — удалённо",

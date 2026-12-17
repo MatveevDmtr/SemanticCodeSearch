@@ -113,19 +113,36 @@ class ContextBuilder:
         remaining = max_tokens
         sections: list[str] = []
         citations: list[Citation] = []
-        for fragment in _fragments(results):
+        selected: list[_Fragment] = []
+        fragments = _fragments(results)
+        for index, fragment in enumerate(fragments):
             separator_size = 2 if sections else 0
-            budget = remaining - separator_size
+            available = remaining - separator_size
+            budget = available // (len(fragments) - index)
             rendered = fragment.render(results.snapshot_id, budget, start=fragment.start)
             first_line = fragment.best_hit[1].start
             if first_line > fragment.start and (rendered is None or rendered[1].end < first_line):
                 rendered = (
                     fragment.render(results.snapshot_id, budget, start=first_line) or rendered
                 )
+            if rendered is None and available > budget:
+                rendered = fragment.render(results.snapshot_id, available, start=first_line)
             if rendered is None:
                 continue
             text, citation = rendered
             sections.append(text)
             citations.append(citation)
+            selected.append(fragment)
             remaining -= len(text.encode("utf-8")) + separator_size
+        for index, fragment in enumerate(selected):
+            if remaining <= 0:
+                break
+            previous_size = len(sections[index].encode("utf-8"))
+            expanded = fragment.render(
+                results.snapshot_id, previous_size + remaining, start=citations[index].start
+            )
+            if expanded is not None:
+                text, citation = expanded
+                remaining -= len(text.encode("utf-8")) - previous_size
+                sections[index], citations[index] = text, citation
         return SourceContext("\n\n".join(sections), tuple(citations))

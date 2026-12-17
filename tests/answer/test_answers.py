@@ -56,6 +56,39 @@ def test_context_budget_counts_utf8_and_only_includes_whole_source_lines() -> No
     assert ContextBuilder().build(results, max_tokens=1).citations == ()
 
 
+def test_long_top_hit_does_not_hide_other_retrieved_files() -> None:
+    results = SearchResults(
+        (
+            _hit("large", "large.py", 1, "def large():\n" + "    work()\n" * 100),
+            _hit("check", "checker.py", 20, "def check():\n    return True"),
+            _hit("save", "storage.py", 40, "def save():\n    persist()"),
+        ),
+        "snapshot",
+    )
+
+    context = ContextBuilder().build(results, max_tokens=512)
+
+    assert [c.path for c in context.citations] == ["large.py", "checker.py", "storage.py"]
+    assert "20 | def check():" in context.text
+    assert "41 |     persist()" in context.text
+    assert len(context.text.encode()) <= 512
+
+
+def test_unused_space_is_given_back_to_a_truncated_source() -> None:
+    results = SearchResults(
+        (
+            _hit("large", "large.py", 1, "def large():\n" + "    work()\n" * 35 + "    return 123"),
+            _hit("small", "small.py", 1, "def small():\n    return 1"),
+        ),
+        "snapshot",
+    )
+    context = ContextBuilder().build(results, max_tokens=700)
+    assert "return 123" in context.text
+    assert context.citations[0].end == 37
+    assert "def small():" in context.text
+    assert len(context.text.encode()) <= 700
+
+
 def test_context_trims_overlapping_prefix_to_keep_the_best_ranked_hit() -> None:
     results = SearchResults(
         (

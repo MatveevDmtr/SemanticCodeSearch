@@ -2,7 +2,7 @@
 
 from collections.abc import Iterator
 from contextlib import ExitStack, contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import httpx
@@ -18,6 +18,7 @@ from codeqa.parse.documents import DocumentParser
 from codeqa.parse.python import PythonParser
 from codeqa.parse.repository import RepositoryReader
 from codeqa.search.hybrid import HybridSearcher
+from codeqa.search.query import EnglishQueryTranslator
 
 
 @dataclass(slots=True)
@@ -98,8 +99,13 @@ def open_application(
             embedding_model=settings.embedding_model,
             embedding_revision=settings.embedding_revision,
             embedding_dimensions=settings.embedding_dimensions,
+            query_translator=EnglishQueryTranslator(chat),
         )
         answers = AnswerService(
-            searcher, ContextBuilder(), chat, context_max_tokens=settings.context_max_tokens
+            searcher,
+            ContextBuilder(),
+            chat,
+            context_max_tokens=settings.context_max_tokens,
+            fallback_searcher=replace(searcher, mode="vector"),
         )
         yield Application(indexer, searcher, answers, embedding_http, chat_http)

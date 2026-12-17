@@ -87,7 +87,12 @@ def live_application(live_settings: Settings) -> Iterator[Application]:
 
 def _ask_live(application: Application, attempts: int, question: str) -> Answer:
     chat = _RecordedChat(application.answers.chat)
-    service = replace(application.answers, searcher=_search_with_distractor(attempts), chat=chat)
+    service = replace(
+        application.answers,
+        searcher=_search_with_distractor(attempts),
+        chat=chat,
+        fallback_searcher=None,
+    )
     try:
         return service.ask(question)
     except ModelError as error:

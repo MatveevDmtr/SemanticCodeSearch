@@ -29,7 +29,7 @@ class Settings(BaseSettings):
     chat_api_key: SecretStr = Field(default=SecretStr(""), repr=False)
     chat_max_tokens: int = Field(default=512, ge=1)
     chat_extra_body: dict[str, object] = Field(default_factory=dict, repr=False)
-    context_max_tokens: int = Field(default=2048, ge=64)
+    context_max_tokens: int = Field(default=4096, ge=64)
     http_timeout_seconds: float = Field(default=120.0, gt=0)
     http_retry_attempts: int = Field(default=3, ge=1, le=5)
     http_trust_env: bool = False

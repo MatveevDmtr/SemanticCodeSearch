@@ -88,12 +88,31 @@ def test_unrelated_or_missing_evidence_returns_refusal_without_generation(questi
         '{"answerable": true, "sources": ["[client.py:1-2]"]} trailing text',
     ],
 )
-def test_invalid_or_unverifiable_decision_fails_closed(verdict: str) -> None:
-    chat = Replies([verdict])
+def test_invalid_decision_is_retried_and_reported_as_model_error(verdict: str) -> None:
+    chat = Replies([verdict, verdict])
+    with pytest.raises(ModelError, match="evidence decision"):
+        service(chat).ask_with_sources("Какой timeout?")
+    assert len(chat.calls) == 2
+
+
+def test_invalid_decision_can_be_repaired_without_a_false_refusal() -> None:
+    chat = Replies(
+        [
+            "yes",
+            '{"answerable":true,"sources":["[client.py:1-2]"]}',
+            "The timeout is 5. [client.py:2]",
+        ]
+    )
     result = service(chat).ask_with_sources("Какой timeout?")
-    assert result.answer.text == REFUSAL
-    assert not result.sources and not result.answer.citations
-    assert len(chat.calls) == 1
+    assert result.answer.citations and "5" in result.answer.text
+
+
+@pytest.mark.parametrize("label", ["[client.py:2]", "[client.py:2-2]", "[client.py:1-1]"])
+def test_evidence_accepts_verified_subranges(label: str) -> None:
+    chat = Replies(
+        [json.dumps({"answerable": True, "sources": [label]}), "Returns 5. [client.py:1-2]"]
+    )
+    assert service(chat).ask("Какой timeout?").citations
 
 
 @pytest.mark.parametrize("fenced", [False, True])
@@ -121,23 +140,90 @@ def test_checker_transport_failure_is_not_disguised_as_missing_evidence() -> Non
     assert len(chat.calls) == 1
 
 
+def test_partial_answer_keeps_supported_facts_and_acknowledges_missing_details() -> None:
+    chat = Replies(
+        [
+            '{"answerable":true,"sources":["[client.py:1-2]"]}',
+            "timeout returns 5. The excerpts do not establish the UI color. [client.py:1-2]",
+        ]
+    )
+
+    result = service(chat).ask_with_sources("What does timeout return and what is the UI color?")
+
+    assert "returns 5" in result.answer.text
+    assert "do not establish the UI color" in result.answer.text
+    assert result.answer.citations[0].path == "client.py"
+    assert result.sources[0].code == "def timeout():\n    return 5"
+
+
+def test_refusal_can_recover_with_a_different_retrieval_strategy() -> None:
+    unit = Unit(
+        "checker.py::check_answer",
+        "checker.py",
+        "check_answer",
+        "function",
+        10,
+        11,
+        "def check_answer():",
+        None,
+        "def check_answer():\n    return True\n",
+    )
+
+    @dataclass
+    class VectorSearch:
+        def search(self, query: str, *, limit: int) -> SearchResults:
+            return SearchResults((SearchHit(unit, 1, ("vector",)),), "new-snapshot")
+
+    chat = Replies(
+        [
+            '{"answerable":false,"sources":[]}',
+            '{"answerable":true,"sources":["[checker.py:10-11]"]}',
+            "Ответ проверяется в check_answer. [checker.py:10-11]",
+        ]
+    )
+    answers = replace(service(chat), fallback_searcher=cast(HybridSearcher, VectorSearch()))
+
+    result = answers.ask_with_sources("Где проверяется ответ?")
+
+    assert result.answer.citations[0].path == "checker.py"
+    assert result.answer.snapshot_id == "new-snapshot"
+    assert result.sources[0].code == "def check_answer():\n    return True"
+
+
+def test_unchanged_fallback_results_do_not_repeat_the_model_verdict() -> None:
+    chat = Replies(['{"answerable":false,"sources":[]}'])
+    answers = replace(service(chat), fallback_searcher=cast(HybridSearcher, RetrievedCode()))
+    result = answers.ask_with_sources("Напиши рецепт")
+    assert result.answer.text == REFUSAL
+    assert not result.sources
+
+
 @pytest.mark.slow
 @pytest.mark.integration
 @pytest.mark.live_model
 @pytest.mark.parametrize(
-    ("question", "supported"),
+    ("question", "supported", "expected"),
     [
-        ("Give me an apple pie recipe.", False),
-        ("Напиши рецепт яблочного пирога.", False),
-        ("What is the weather forecast for tomorrow?", False),
-        ("Where does this repository implement OAuth authentication?", False),
-        ("Where does request_with_retry pass the timeout to urlopen?", True),
-        ("Куда функция request_with_retry передаёт timeout?", True),
+        ("Give me an apple pie recipe.", False, ""),
+        ("Напиши рецепт яблочного пирога.", False, ""),
+        ("What is the weather forecast for tomorrow?", False, ""),
+        ("Where does this repository implement OAuth authentication?", False, ""),
+        ("Where does request_with_retry pass the timeout to urlopen?", True, "urlopen"),
+        ("Куда функция request_with_retry передаёт timeout?", True, "urlopen"),
+        ("Что произойдёт в request_with_retry при attempts=0?", True, "ValueError"),
     ],
-    ids=["recipe_en", "recipe_ru", "weather", "missing_feature", "supported_en", "supported_ru"],
+    ids=[
+        "recipe_en",
+        "recipe_ru",
+        "weather",
+        "missing_feature",
+        "supported_en",
+        "supported_ru",
+        "invalid_attempts",
+    ],
 )
 def test_compact_local_model_checks_question_against_the_actual_code(
-    live_settings: Settings, question: str, supported: bool
+    live_settings: Settings, question: str, supported: bool, expected: str
 ) -> None:
     source = Path(__file__).resolve().parents[2] / "examples/network_client.py"
     units = PythonParser().parse("network_client.py", source.read_text())
@@ -162,12 +248,13 @@ def test_compact_local_model_checks_question_against_the_actual_code(
         answers = replace(
             application.answers,
             searcher=cast(HybridSearcher, FixedSearch()),
+            fallback_searcher=None,
             chat=RecordedChat(application.answers.chat),
         )
         result = answers.ask_with_sources(question)
     if supported:
         assert result.answer.citations and result.sources, replies
-        assert "urlopen" in result.answer.text
+        assert expected.casefold() in result.answer.text.casefold(), replies
     else:
         assert result.answer.text == REFUSAL
         assert not result.answer.citations and not result.sources

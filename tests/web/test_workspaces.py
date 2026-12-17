@@ -92,6 +92,37 @@ def test_profile_list_does_not_expose_configuration(workspace_client: TestClient
     assert response.json()["default_profile"] == "local"
 
 
+def test_each_model_uses_its_own_context_budget(
+    workspace_client: TestClient, tmp_path: Path
+) -> None:
+    profile = Path("remote.env")
+    profile.write_text(profile.read_text() + "CODEQA_CONTEXT_MAX_TOKENS=8192\n")
+    repository = _repository(tmp_path / "large", "example")
+    source = Path(repository) / "code.py"
+    source.write_text(
+        "def example():\n" + "    # detail about this implementation\n" * 150 + "    return 1\n"
+    )
+    repo = Repo(repository)
+    repo.git.add("code.py")
+    actor = Actor("Test", "test@example.invalid")
+    repo.index.commit("long implementation", author=actor, committer=actor)
+    assert workspace_client.post("/v1/index", json={"repository": repository}).status_code == 200
+
+    ends = []
+    for selected in ("local", "remote"):
+        response = workspace_client.post(
+            "/v1/ask",
+            json={
+                "repository": repository,
+                "profile": selected,
+                "question": "What does example do?",
+            },
+        )
+        assert response.status_code == 200, response.text
+        ends.append(response.json()["answer"]["citations"][0]["end"])
+    assert ends[1] > ends[0]
+
+
 def test_remote_startup_profile_is_the_default_in_api(tmp_path: Path) -> None:
     settings = Settings(
         _env_file=None,

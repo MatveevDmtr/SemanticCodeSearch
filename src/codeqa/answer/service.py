@@ -1,5 +1,6 @@
 """Question answering orchestration, independent of CLI and HTTP presentation."""
 
+import logging
 import re
 from dataclasses import dataclass, replace
 
@@ -21,7 +22,9 @@ _SYSTEM_PROMPT = (
     "final failure when asked about retries. Every answer must include supporting "
     "source labels copied exactly from the context. Cite only relevant excerpts. "
     "Write citations directly, without headings such as 'Support labels'. "
-    "If evidence is insufficient, reply exactly INSUFFICIENT_EVIDENCE."
+    "When evidence is incomplete, answer the supported part and explicitly state what the "
+    "excerpts do not establish. Do not invent missing details. Reply exactly "
+    "INSUFFICIENT_EVIDENCE only when no useful part of the question is supported."
 )
 
 
@@ -54,7 +57,8 @@ class AnswerService:
     searcher: HybridSearcher
     context_builder: ContextBuilder
     chat: ChatClient
-    context_max_tokens: int = 2048
+    context_max_tokens: int = 4096
+    fallback_searcher: HybridSearcher | None = None
 
     def ask(self, question: str, *, limit: int = 5) -> Answer:
         return self.ask_with_sources(question, limit=limit).answer
@@ -62,6 +66,16 @@ class AnswerService:
     def ask_with_sources(self, question: str, *, limit: int = 5) -> AnswerResult:
         results = self.searcher.search(question, limit=limit)
         answer = self._answer(question, results)
+        if not answer.citations and results.hits and self.fallback_searcher is not None:
+            fallback = self.fallback_searcher.search(question, limit=limit)
+            original_ids = tuple(hit.unit.id for hit in results.hits)
+            fallback_ids = tuple(hit.unit.id for hit in fallback.hits)
+            if fallback.hits and (
+                fallback.snapshot_id != results.snapshot_id or fallback_ids != original_ids
+            ):
+                logging.getLogger(__name__).info("Retrying answer with vector retrieval")
+                results = fallback
+                answer = self._answer(question, results)
         return AnswerResult(answer, source_excerpts(results, answer.citations))
 
     def _answer(self, question: str, results: SearchResults) -> Answer:

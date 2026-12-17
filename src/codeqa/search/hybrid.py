@@ -1,6 +1,7 @@
 """Hybrid retrieval and rank fusion."""
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from math import isfinite
 from typing import Literal
@@ -82,6 +83,7 @@ class HybridSearcher:
     embedding_model: str | None = None
     embedding_revision: str | None = None
     embedding_dimensions: int | None = None
+    query_translator: Callable[[str], str] | None = None
 
     def search(self, query: str, *, limit: int = 5) -> SearchResults:
         """Fuse ranks in one pinned read view and prioritize exact identifiers."""
@@ -119,12 +121,12 @@ class HybridSearcher:
             return ()
 
         budget = getattr(self.embeddings, "max_tokens", None)
-        embedding_query = query
+        embedding_query = self.query_translator(query) if self.query_translator else query
         if isinstance(budget, int):
             query_budget = budget - len(self.query_prefix.encode("utf-8"))
             if query_budget < 6:
                 raise ModelError("Embedding token budget leaves no room for the search query")
-            embedding_query = truncate_for_tokens(query, query_budget)
+            embedding_query = truncate_for_tokens(embedding_query, query_budget)
         vectors = self.embeddings.embed([self.query_prefix + embedding_query])
         if len(vectors) != 1 or any(not isfinite(value) for value in vectors[0]):
             raise ModelError("Embedding response must contain one finite search vector")
