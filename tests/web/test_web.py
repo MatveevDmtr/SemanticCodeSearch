@@ -98,6 +98,16 @@ def test_web_loads_profiles_and_enables_question() -> None:
     )
 
 
+def test_web_initially_selects_the_api_default_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    profiles = {**_PROFILES, "default_profile": "remote"}
+    monkeypatch.setattr("tests.web.test_web._PROFILES", profiles)
+    app = AppTest.from_file(str(_APP)).run()
+    assert not app.exception
+    assert app.selectbox(key="model_profile").value == "remote"
+    app.selectbox(key="model_profile").select("local").run()
+    assert app.selectbox(key="model_profile").value == "local"
+
+
 def test_mode_explanation_is_available_before_submitting() -> None:
     app = AppTest.from_file(str(_APP)).run()
     assert "Поиск по коду" in app.selectbox(key="mode").proto.help

@@ -91,7 +91,8 @@ def _search_page() -> None:
 
     with CodeQAClient() as client:
         try:
-            profiles = client.profiles().profiles
+            available = client.profiles()
+            profiles = available.profiles
         except APIError as error:
             st.error(str(error))
             st.info("Запустите API приложения и обновите страницу.")
@@ -102,6 +103,14 @@ def _search_page() -> None:
         selected: ModelProfileId = st.selectbox(
             "Модель ответа",
             options=[item.id for item in profiles],
+            index=next(
+                (
+                    index
+                    for index, item in enumerate(profiles)
+                    if item.id == available.default_profile
+                ),
+                0,
+            ),
             format_func=lambda value: next(item.label for item in profiles if item.id == value),
             key="model_profile",
         )

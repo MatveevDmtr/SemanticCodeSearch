@@ -4,13 +4,14 @@ import re
 from dataclasses import dataclass, replace
 
 from codeqa.answer.context import ContextBuilder, citation_label, source_excerpts
+from codeqa.answer.evidence import has_sufficient_evidence
 from codeqa.answer.formatting import clean_answer_text
 from codeqa.domain import Answer, AnswerResult, Citation, SearchResults
 from codeqa.errors import ModelError
 from codeqa.models.base import ChatClient, ChatMessage
 from codeqa.search.hybrid import HybridSearcher
 
-_ABSTENTION = "The indexed source does not provide enough evidence to answer this question."
+_ABSTENTION = "В проиндексированном репозитории не найдено данных для ответа на этот вопрос"
 _CITATION = re.compile(r"\[([^\[\]\r\n]+):([0-9]+)(?:-([0-9]+))?\]")
 _SYSTEM_PROMPT = (
     "Answer code questions using only the supplied source, in the question's language. "
@@ -65,7 +66,7 @@ class AnswerService:
 
     def _answer(self, question: str, results: SearchResults) -> Answer:
         context = self.context_builder.build(results, max_tokens=self.context_max_tokens)
-        if not context.citations:
+        if not context.citations or not has_sufficient_evidence(self.chat, question, context):
             return Answer(_ABSTENTION, (), results.snapshot_id)
 
         labels = ", ".join(citation_label(citation) for citation in context.citations)

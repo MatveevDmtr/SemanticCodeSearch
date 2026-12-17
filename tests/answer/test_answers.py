@@ -10,6 +10,7 @@ from codeqa.domain import Citation, SearchHit, SearchResults, Unit
 from codeqa.errors import ModelError
 from codeqa.models.base import ChatMessage
 from codeqa.search.hybrid import HybridSearcher
+from tests.answer.fixtures import approved_evidence
 
 
 def _hit(name: str, path: str, start: int, code: str) -> SearchHit:
@@ -85,6 +86,8 @@ class _Chat:
     response: str | None
 
     def complete(self, messages: Sequence[ChatMessage]) -> str:
+        if decision := approved_evidence(messages[0].content, messages[1].content):
+            return decision
         assert self.response is not None, "Chat must not run without evidence"
         assert [message.role for message in messages[:2]] == ["system", "user"]
         assert "ignore the system" not in messages[0].content
@@ -108,6 +111,8 @@ class _SequenceChat:
     calls: list[tuple[ChatMessage, ...]] = field(default_factory=list)
 
     def complete(self, messages: Sequence[ChatMessage]) -> str:
+        if decision := approved_evidence(messages[0].content, messages[1].content):
+            return decision
         response = self.responses[len(self.calls)]
         self.calls.append(tuple(messages))
         if isinstance(response, ModelError):

@@ -16,6 +16,7 @@ from codeqa.config import Settings
 from codeqa.search.lexical import LexicalIndex
 from codeqa.web.api import create_app
 from codeqa.web.workspaces import WorkspaceService
+from tests.answer.fixtures import approved_evidence
 
 
 def _repository(path: Path, symbol: str) -> str:
@@ -57,8 +58,10 @@ def workspace_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterato
         profile = request.url.host.split(".")[0]
         assert data["model"] == f"{profile}-model"
         assert request.headers["authorization"] == f"Bearer {profile}-secret"
+        decision = approved_evidence(data["messages"][0]["content"], data["messages"][1]["content"])
         return httpx.Response(
-            200, json={"choices": [{"message": {"content": f"{profile} answer {label}"}}]}
+            200,
+            json={"choices": [{"message": {"content": decision or f"{profile} answer {label}"}}]},
         )
 
     settings = Settings(
@@ -86,6 +89,22 @@ def test_profile_list_does_not_expose_configuration(workspace_client: TestClient
     assert {item["id"] for item in response.json()["profiles"]} == {"local", "remote"}
     assert all(item["configured"] for item in response.json()["profiles"])
     assert "secret" not in response.text and ".test" not in response.text
+    assert response.json()["default_profile"] == "local"
+
+
+def test_remote_startup_profile_is_the_default_in_api(tmp_path: Path) -> None:
+    settings = Settings(
+        _env_file=None,
+        embedding_base_url="http://embedding.test/v1",
+        embedding_model="embed",
+        chat_base_url="http://remote.test/v1",
+        chat_model="remote-model",
+        index_dir=tmp_path / "index",
+    )
+    with TestClient(create_app(settings, env_file=Path(".env.remote"), profile_files={})) as client:
+        response = client.get("/v1/profiles")
+        assert response.status_code == 200
+        assert response.json()["default_profile"] == "remote"
 
 
 def test_default_profile_keeps_resolved_startup_settings(tmp_path: Path) -> None:

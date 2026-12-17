@@ -1,6 +1,6 @@
 import json
 import re
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -10,8 +10,10 @@ from fastapi.testclient import TestClient
 
 from codeqa.application import Application, open_application
 from codeqa.config import Settings
+from codeqa.models.base import ChatMessage
 from codeqa.parse.python import PythonParser
 from codeqa.web.api import create_app
+from tests.answer.fixtures import approved_evidence
 
 
 @pytest.fixture
@@ -29,9 +31,16 @@ def runtime(tmp_path: Path) -> Iterator[Application]:
                 },
             )
         labels = re.findall(r"\[[^\[\]\n]+:\d+-\d+\]", payload["messages"][-1]["content"])
+        decision = approved_evidence(
+            payload["messages"][0]["content"], payload["messages"][1]["content"]
+        )
         return httpx.Response(
             200,
-            json={"choices": [{"message": {"content": f"Timeout is handled here {labels[0]}"}}]},
+            json={
+                "choices": [
+                    {"message": {"content": decision or f"Timeout is handled here {labels[0]}"}}
+                ]
+            },
         )
 
     settings = Settings(
@@ -82,7 +91,9 @@ def test_source_preview_remains_pinned_when_index_changes_during_generation(
     replacement = PythonParser().parse("client.py", "def timeout():\n    return 'new'\n")
     report = runtime.indexer.index_units(original, snapshot_id="before")
 
-    def generate(*args: object) -> str:
+    def generate(messages: Sequence[ChatMessage]) -> str:
+        if decision := approved_evidence(messages[0].content, messages[1].content):
+            return decision
         runtime.indexer.index_units(replacement, snapshot_id="after")
         return "See [client.py:2-2]."
 
@@ -94,6 +105,26 @@ def test_source_preview_remains_pinned_when_index_changes_during_generation(
     assert "return 'old'" in source["code"] and "return 'new'" not in source["code"]
     assert source["citation"]["snapshot_id"] == report.snapshot_id
     assert response.json()["snapshot_id"] == report.snapshot_id
+
+
+def test_unrelated_question_returns_refusal_while_search_still_returns_candidates(
+    runtime: Application,
+) -> None:
+    units = PythonParser().parse("client.py", "def retry_timeout():\n    return 5\n")
+    runtime.indexer.index_units(units, snapshot_id="integration")
+    chat = Mock(complete=Mock(return_value='{"answerable":false,"sources":[]}'))
+    runtime.answers.chat = chat
+    with TestClient(create_app(application=runtime)) as client:
+        search = client.post("/v1/search", json={"query": "apple pie recipe"})
+        assert search.status_code == 200 and search.json()["hits"]
+        answer = client.post("/v1/ask", json={"question": "apple pie recipe"})
+    assert answer.status_code == 200
+    data = answer.json()
+    assert data["answer"]["text"] == (
+        "В проиндексированном репозитории не найдено данных для ответа на этот вопрос"
+    )
+    assert data["answer"]["citations"] == [] and data["sources"] == []
+    assert chat.complete.call_count == 1
 
 
 def test_model_failure_does_not_leak_http_payload(runtime: Application) -> None:

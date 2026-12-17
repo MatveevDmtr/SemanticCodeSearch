@@ -155,7 +155,9 @@ def create_app(
     @app.get("/v1/profiles", response_model=ProfilesResponse)
     def profiles() -> ProfilesResponse:
         workspaces: WorkspaceService = app.state.workspaces
-        return ProfilesResponse(profiles=workspaces.profiles())
+        return ProfilesResponse(
+            profiles=workspaces.profiles(), default_profile=workspaces.default_profile
+        )
 
     @app.post("/v1/repository-picker", response_model=RepositoryPickerResponse)
     def pick_repository() -> RepositoryPickerResponse:

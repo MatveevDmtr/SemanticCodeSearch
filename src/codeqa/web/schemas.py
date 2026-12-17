@@ -53,6 +53,7 @@ class ModelProfile(BaseModel):
 
 class ProfilesResponse(BaseModel):
     profiles: tuple[ModelProfile, ...]
+    default_profile: ModelProfileId = "local"
 
 
 class RepositoryPickerResponse(BaseModel):

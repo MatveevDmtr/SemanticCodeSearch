@@ -11,6 +11,7 @@ from codeqa.answer.service import AnswerService
 from codeqa.domain import Citation, SearchHit, SearchResults, Unit
 from codeqa.models.base import ChatMessage
 from codeqa.search.hybrid import HybridSearcher
+from tests.answer.fixtures import approved_evidence
 
 
 @dataclass
@@ -26,6 +27,8 @@ class Chat:
     response: str
 
     def complete(self, messages: Sequence[ChatMessage]) -> str:
+        if decision := approved_evidence(messages[0].content, messages[1].content):
+            return decision
         return self.response
 
 

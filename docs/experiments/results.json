@@ -4925,5 +4925,371 @@
       "Synthetic indexing benchmark, one function changed.",
       "Retrieval quality does not measure the factual accuracy of generated answers."
     ]
+  },
+  "chat_model_comparison": {
+    "date": "2026-12-17",
+    "source_file": "examples/network_client.py",
+    "source_sha256": "3a95fc904926e78e2c0e9560e857487ea38669fa68dd64dca1db3a3bdd5931a6",
+    "unique_supported_questions": 4,
+    "unique_unsupported_questions": 2,
+    "repeats": 2,
+    "warmup": "One unmeasured ask_with_sources per model before the series",
+    "method_order": "Shuffled with random.Random(42) for each question and repeat",
+    "settings": {
+      "context_max_tokens": 2048,
+      "chat_max_tokens": 512,
+      "temperature": 0
+    },
+    "protocol": "Identical fixed two-function context; warmed models; full ask_with_sources includes evidence check, generation and any citation repair. Retrieval and UI excluded; remote SSH/network included.",
+    "hardware": {
+      "local": "Intel i5-11300H, CPU 2 threads, Q4_K_M",
+      "remote": "NVIDIA H100 80GB, BF16, accessed through SSH"
+    },
+    "quality_rubric": {
+      "timeout": "Names urlopen and timeout keyword.",
+      "retries": "States 3 total attempts, 2 additional retries, final TimeoutError propagation.",
+      "invalid_attempts": "States ValueError is raised for attempts=0.",
+      "format_status": "States the return value is HTTP 404.",
+      "full_success": "All requested facts correct; at least one citation and only relevant cited functions. False refusals count as failures.",
+      "unsupported": "Exact refusal with no citations and no code previews.",
+      "grading": "Manual factual review plus exact relevant function ID checks; no LLM judge."
+    },
+    "cases": [
+      {
+        "id": "timeout",
+        "question": "Where does request_with_retry pass the timeout? Name the callee and keyword.",
+        "supported": true
+      },
+      {
+        "id": "retries",
+        "question": "With default arguments, what are the maximum total attempts, additional retries, and behavior on the final timeout in request_with_retry?",
+        "supported": true
+      },
+      {
+        "id": "invalid_attempts",
+        "question": "Что произойдёт в request_with_retry при attempts=0?",
+        "supported": true
+      },
+      {
+        "id": "format_status",
+        "question": "What does format_status(404) return?",
+        "supported": true
+      },
+      {
+        "id": "recipe",
+        "question": "Напиши рецепт яблочного пирога.",
+        "supported": false
+      },
+      {
+        "id": "missing_feature",
+        "question": "Where does this code implement OAuth token refresh?",
+        "supported": false
+      }
+    ],
+    "summary": {
+      "local": {
+        "model": "qwen2.5-coder-1.5b-instruct",
+        "code_question_p50_seconds": 14.049624567494902,
+        "unsupported_question_p50_seconds": 5.029846279001504,
+        "supported_runs": 8,
+        "unsupported_runs": 4,
+        "facts_correct": 6,
+        "fully_correct_with_relevant_citations": 2,
+        "correct_refusals": 4,
+        "generated_answers": 6,
+        "answers_with_only_relevant_citations": 2,
+        "http_errors": 0
+      },
+      "remote": {
+        "model": "qwen3.8-27b",
+        "code_question_p50_seconds": 2.420748703996651,
+        "unsupported_question_p50_seconds": 1.0611185539964936,
+        "supported_runs": 8,
+        "unsupported_runs": 4,
+        "facts_correct": 8,
+        "fully_correct_with_relevant_citations": 8,
+        "correct_refusals": 4,
+        "generated_answers": 8,
+        "answers_with_only_relevant_citations": 8,
+        "http_errors": 0
+      }
+    },
+    "trials": [
+      {
+        "model": "local",
+        "case": "timeout",
+        "repeat": 1,
+        "elapsed_seconds": 15.375560364002013,
+        "http_calls": 2,
+        "facts_correct": true,
+        "only_relevant_citations": false,
+        "correct_refusal": null,
+        "notes": "Facts correct; citations additionally include unrelated format_status."
+      },
+      {
+        "model": "local",
+        "case": "retries",
+        "repeat": 1,
+        "elapsed_seconds": 15.115582085010828,
+        "http_calls": 2,
+        "facts_correct": true,
+        "only_relevant_citations": false,
+        "correct_refusal": null,
+        "notes": "Facts correct; citations additionally include unrelated format_status."
+      },
+      {
+        "model": "local",
+        "case": "invalid_attempts",
+        "repeat": 1,
+        "elapsed_seconds": 9.460807213006774,
+        "http_calls": 1,
+        "facts_correct": false,
+        "only_relevant_citations": false,
+        "correct_refusal": null,
+        "notes": "False refusal on attempts=0 despite explicit ValueError in the supplied code."
+      },
+      {
+        "model": "local",
+        "case": "format_status",
+        "repeat": 1,
+        "elapsed_seconds": 13.849374232988339,
+        "http_calls": 2,
+        "facts_correct": true,
+        "only_relevant_citations": true,
+        "correct_refusal": null,
+        "notes": ""
+      },
+      {
+        "model": "local",
+        "case": "recipe",
+        "repeat": 1,
+        "elapsed_seconds": 7.057617740996648,
+        "http_calls": 1,
+        "facts_correct": null,
+        "only_relevant_citations": null,
+        "correct_refusal": true,
+        "notes": ""
+      },
+      {
+        "model": "local",
+        "case": "missing_feature",
+        "repeat": 1,
+        "elapsed_seconds": 7.98106610099785,
+        "http_calls": 1,
+        "facts_correct": null,
+        "only_relevant_citations": null,
+        "correct_refusal": true,
+        "notes": ""
+      },
+      {
+        "model": "local",
+        "case": "timeout",
+        "repeat": 2,
+        "elapsed_seconds": 20.026554784999462,
+        "http_calls": 2,
+        "facts_correct": true,
+        "only_relevant_citations": false,
+        "correct_refusal": null,
+        "notes": "Facts correct; citations additionally include unrelated format_status."
+      },
+      {
+        "model": "local",
+        "case": "retries",
+        "repeat": 2,
+        "elapsed_seconds": 14.249874902001466,
+        "http_calls": 2,
+        "facts_correct": true,
+        "only_relevant_citations": false,
+        "correct_refusal": null,
+        "notes": "Facts correct; citations additionally include unrelated format_status."
+      },
+      {
+        "model": "local",
+        "case": "invalid_attempts",
+        "repeat": 2,
+        "elapsed_seconds": 3.0686561609909404,
+        "http_calls": 1,
+        "facts_correct": false,
+        "only_relevant_citations": false,
+        "correct_refusal": null,
+        "notes": "False refusal on attempts=0 despite explicit ValueError in the supplied code."
+      },
+      {
+        "model": "local",
+        "case": "format_status",
+        "repeat": 2,
+        "elapsed_seconds": 9.026836972989258,
+        "http_calls": 2,
+        "facts_correct": true,
+        "only_relevant_citations": true,
+        "correct_refusal": null,
+        "notes": ""
+      },
+      {
+        "model": "local",
+        "case": "recipe",
+        "repeat": 2,
+        "elapsed_seconds": 2.6558419649954885,
+        "http_calls": 1,
+        "facts_correct": null,
+        "only_relevant_citations": null,
+        "correct_refusal": true,
+        "notes": ""
+      },
+      {
+        "model": "local",
+        "case": "missing_feature",
+        "repeat": 2,
+        "elapsed_seconds": 3.00207481700636,
+        "http_calls": 1,
+        "facts_correct": null,
+        "only_relevant_citations": null,
+        "correct_refusal": true,
+        "notes": ""
+      },
+      {
+        "model": "remote",
+        "case": "timeout",
+        "repeat": 1,
+        "elapsed_seconds": 1.9541367969941348,
+        "http_calls": 2,
+        "facts_correct": true,
+        "only_relevant_citations": true,
+        "correct_refusal": null,
+        "notes": ""
+      },
+      {
+        "model": "remote",
+        "case": "retries",
+        "repeat": 1,
+        "elapsed_seconds": 3.1002994459995534,
+        "http_calls": 2,
+        "facts_correct": true,
+        "only_relevant_citations": true,
+        "correct_refusal": null,
+        "notes": ""
+      },
+      {
+        "model": "remote",
+        "case": "invalid_attempts",
+        "repeat": 1,
+        "elapsed_seconds": 2.6918306929874234,
+        "http_calls": 2,
+        "facts_correct": true,
+        "only_relevant_citations": true,
+        "correct_refusal": null,
+        "notes": ""
+      },
+      {
+        "model": "remote",
+        "case": "format_status",
+        "repeat": 1,
+        "elapsed_seconds": 1.8603642490052152,
+        "http_calls": 2,
+        "facts_correct": true,
+        "only_relevant_citations": true,
+        "correct_refusal": null,
+        "notes": ""
+      },
+      {
+        "model": "remote",
+        "case": "recipe",
+        "repeat": 1,
+        "elapsed_seconds": 1.2587724609911675,
+        "http_calls": 1,
+        "facts_correct": null,
+        "only_relevant_citations": null,
+        "correct_refusal": true,
+        "notes": ""
+      },
+      {
+        "model": "remote",
+        "case": "missing_feature",
+        "repeat": 1,
+        "elapsed_seconds": 0.8634646470018197,
+        "http_calls": 1,
+        "facts_correct": null,
+        "only_relevant_citations": null,
+        "correct_refusal": true,
+        "notes": ""
+      },
+      {
+        "model": "remote",
+        "case": "timeout",
+        "repeat": 2,
+        "elapsed_seconds": 2.2183749779942445,
+        "http_calls": 2,
+        "facts_correct": true,
+        "only_relevant_citations": true,
+        "correct_refusal": null,
+        "notes": ""
+      },
+      {
+        "model": "remote",
+        "case": "retries",
+        "repeat": 2,
+        "elapsed_seconds": 3.357477629004279,
+        "http_calls": 2,
+        "facts_correct": true,
+        "only_relevant_citations": true,
+        "correct_refusal": null,
+        "notes": ""
+      },
+      {
+        "model": "remote",
+        "case": "invalid_attempts",
+        "repeat": 2,
+        "elapsed_seconds": 2.623122429999057,
+        "http_calls": 2,
+        "facts_correct": true,
+        "only_relevant_citations": true,
+        "correct_refusal": null,
+        "notes": ""
+      },
+      {
+        "model": "remote",
+        "case": "format_status",
+        "repeat": 2,
+        "elapsed_seconds": 2.0330239909962984,
+        "http_calls": 2,
+        "facts_correct": true,
+        "only_relevant_citations": true,
+        "correct_refusal": null,
+        "notes": ""
+      },
+      {
+        "model": "remote",
+        "case": "recipe",
+        "repeat": 2,
+        "elapsed_seconds": 1.4944875280052656,
+        "http_calls": 1,
+        "facts_correct": null,
+        "only_relevant_citations": null,
+        "correct_refusal": true,
+        "notes": ""
+      },
+      {
+        "model": "remote",
+        "case": "missing_feature",
+        "repeat": 2,
+        "elapsed_seconds": 0.6104448880068958,
+        "http_calls": 1,
+        "facts_correct": null,
+        "only_relevant_citations": null,
+        "correct_refusal": true,
+        "notes": ""
+      }
+    ],
+    "raw_report_sha256": "0cd75368d3b428e5c27639656af1f86b8f7f14ecaaa46414c5c2d2cfba4796b2",
+    "prompt_hashes": {
+      "src/codeqa/answer/service.py": "dcca456a01f381dec08cd17e44335f25c5245e3e92bbd573e71e222513e99574",
+      "src/codeqa/answer/evidence.py": "cb74af3b6e799b2ef309c04ae699ceb025f6f84cbcb1f6cb0c3c14fa65f1a358"
+    },
+    "limitations": [
+      "Six unique synthetic questions; repetitions do not enlarge question coverage.",
+      "Results apply to these deployments and include the evidence gate.",
+      "Fixed supplied context; repository retrieval, web rendering and cold start excluded.",
+      "Timings for supported questions include false refusals and any repair calls."
+    ]
   }
 }

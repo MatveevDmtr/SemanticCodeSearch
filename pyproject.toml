@@ -56,6 +56,9 @@ select = ["E", "F", "I", "UP", "B", "SIM", "RUF", "T20"]
 "src/codeqa/web/help.py" = ["RUF001"] # Intentional Russian help text.
 "tests/web/test_web.py" = ["RUF001"] # Assertions against Russian UI text.
 "tests/web/test_help.py" = ["RUF001"] # Assertions against Russian help text.
+"src/codeqa/answer/service.py" = ["RUF001"] # Intentional Russian refusal text.
+"tests/answer/test_evidence_gate.py" = ["RUF001"] # Assertions against Russian refusal text.
+"tests/web/test_api_integration.py" = ["RUF001"] # Assertions against Russian refusal text.
 
 [tool.mypy]
 python_version = "3.11"

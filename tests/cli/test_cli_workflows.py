@@ -12,6 +12,7 @@ from typer.testing import CliRunner, Result
 import codeqa.cli as cli
 from codeqa.application import Application, open_application
 from codeqa.config import Settings
+from tests.answer.fixtures import approved_evidence
 
 
 @pytest.fixture
@@ -36,8 +37,11 @@ def command(
                 },
             )
         label = re.findall(r"\[[^\[\]\n]+:\d+-\d+\]", payload["messages"][-1]["content"])[0]
+        decision = approved_evidence(
+            payload["messages"][0]["content"], payload["messages"][1]["content"]
+        )
         return httpx.Response(
-            200, json={"choices": [{"message": {"content": "Evidence " + label}}]}
+            200, json={"choices": [{"message": {"content": decision or "Evidence " + label}}]}
         )
 
     def build(settings: Settings, repository: Path = Path()) -> AbstractContextManager[Application]:
